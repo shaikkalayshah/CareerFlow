@@ -19,7 +19,8 @@ import org.springframework.web.server.ResponseStatusException;
 class Accounts {
  private final JdbcTemplate db;
  private final BCryptPasswordEncoder encoder;
- Accounts(JdbcTemplate db, BCryptPasswordEncoder encoder){this.db=db;this.encoder=encoder;}
+ private final AccountAccess access;
+ Accounts(JdbcTemplate db, BCryptPasswordEncoder encoder, AccountAccess access){this.access=access;this.db=db;this.encoder=encoder;}
  record Signup(@NotBlank @Email @Size(max=254) String email,
    @NotBlank @Size(min=12,max=72) String password,@NotBlank @Size(max=80) String name){}
  record Profile(@NotBlank @Size(max=80) String name,@NotNull @Size(max=800) String skills,
@@ -31,11 +32,13 @@ class Accounts {
  }
  @PostMapping("/api/v1/auth/register") @ResponseStatus(HttpStatus.CREATED) @Transactional
  void register(@RequestBody @Valid Signup s){
+  access.requireConfigured();
   if(s.password.getBytes(StandardCharsets.UTF_8).length>72)throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
   UUID id=UUID.randomUUID();
   try{
-   db.update("insert into users(id,email,password_hash) values(?,?,?)",id,s.email.trim().toLowerCase(Locale.ROOT),encoder.encode(s.password));
+   db.update("insert into users(id,email,password_hash,account_state) values(?,?,?,'PENDING')",id,s.email.trim().toLowerCase(Locale.ROOT),encoder.encode(s.password));
    db.update("insert into profiles(user_id,display_name) values(?,?)",id,s.name.trim());
+   access.issue(s.email,"VERIFY");
   }catch(DuplicateKeyException e){throw new ResponseStatusException(HttpStatus.CONFLICT);}
  }
  @GetMapping("/api/v1/me") Map<String,Object> me(Principal p){

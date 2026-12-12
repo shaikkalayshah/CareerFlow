@@ -25,7 +25,7 @@ Set-Location ../server
 New-Item -ItemType Directory -Force src/main/resources/static
 Copy-Item -Recurse -Force ../web/dist/* src/main/resources/static/
 mvn test
-mvn spring-boot:run "-Dspring-boot.run.arguments=--server.address=127.0.0.1 --server.servlet.session.cookie.secure=false"
+mvn spring-boot:run "-Dspring-boot.run.arguments=--spring.profiles.active=local --server.address=127.0.0.1 --server.servlet.session.cookie.secure=false"
 ```
 
 On Linux or macOS run
@@ -36,16 +36,26 @@ mkdir -p server/src/main/resources/static
 cp -R web/dist/. server/src/main/resources/static/
 cd server
 mvn test
-mvn spring-boot:run -Dspring-boot.run.arguments="--server.address=127.0.0.1 --server.servlet.session.cookie.secure=false"
+mvn spring-boot:run -Dspring-boot.run.arguments="--spring.profiles.active=local --server.address=127.0.0.1 --server.servlet.session.cookie.secure=false"
 ```
 
-Use http://127.0.0.1:8080 only on loopback for the local HTTP override. Keep secure cookies enabled for HTTPS. Flyway applies both migrations on startup. Use Register with a fictional email and a unique test password, sign in, set role, skills and goal, then add a role and view its timeline. Delete and restore through Recycle bin. Run mvn package after copying the frontend to build the executable jar.
+Use http://127.0.0.1:8080 only on loopback for the local HTTP override. Keep secure cookies enabled for HTTPS. Flyway applies migrations on startup. Use a disposable database. Migration V3 puts existing active test users into pending verification. Use **Verify email** and **Resend code** to restore access.
+
+### Local sign-in and recovery
+
+1. Register a fictional address with a unique test password. The server writes a local text message under `%USERPROFILE%\.careerflow\mail` on Windows or `~/.careerflow/mail` on macOS and Linux. Open the newest message matching your address and action, then paste just the code into the form. No email leaves your computer.
+2. Verification codes last 24 hours. After verification, sign in and choose your target role, skills and goal. Add an application and view its timeline. Try deleting it and restoring it from the recycle bin.
+3. Use **Sessions** to sign out another session. Sessions expire after seven days at most. The session registry tracks revocation and expiry. The servlet container keeps authentication state in memory, so restarting the server ends access and can leave stale entries until expiry.
+4. Use **Forgot password?** with your verified address. A reset code lasts 15 minutes. Completing a reset revokes all existing logins. Requests for another code are limited to once per minute per account and purpose.
+5. Delete the local test messages after use. They contain plaintext one-time codes. Never serve, share or commit this folder. The local mailbox requires the local profile and explicit loopback binding. Without a mailbox, registration and code delivery return 503.
+
+Run `mvn package` after copying the frontend to build the executable jar.
 
 ## Evidence and boundaries
 
-The public React build passed five Node model tests. A Chrome check added a role and verified the total and first row. The account React build compiled. Four Spring MockMvc test methods passed on an isolated PostgreSQL 16.4 database with Java 21, including CSRF rejection, validation, login, duplicate registration, profile changes, application ownership, duplicate warning, stale edit, history, deletion and restore. The local test runtime used explicit Java 21 source and target compiler settings and the Mockito Java agent. H2 is the default test adapter. After correcting Mockito initialization, all four tests also passed on H2. Use TEST_JDBC and TEST_USER only for a fresh disposable test database with isolated local authentication. Never target a live database.
+The public React build passed five Node model tests. A Chrome check added a role and verified the total and first row. The account React build compiled. The original four Spring MockMvc test methods passed on an isolated PostgreSQL 16.4 database with Java 21, including CSRF rejection, validation, login, duplicate registration, profile changes, application ownership, duplicate warning, stale edit, history, deletion and restore. The local test runtime used explicit Java 21 source and target compiler settings and the Mockito Java agent. H2 is the default test adapter. After correcting Mockito initialization, all four tests also passed on H2. Use TEST_JDBC and TEST_USER only for a fresh disposable test database with isolated local authentication. Never target a live database.
 
-The private client has not had an end-to-end browser test. The CI definition is unverified. No public account service is deployed. BCrypt, CSRF, principal-scoped JDBC queries, secure cookie defaults and an idle timeout are present. Registration activates immediately in this development build. Email verification, password recovery, OAuth, two-factor checks, absolute session expiry, throttling, admin authorization, purge jobs and row policies remain release blockers.
+The private client has not had an end-to-end browser test. No public account service is deployed. BCrypt, CSRF, principal-scoped JDBC queries, secure cookie defaults and an idle timeout are present. Development accounts require verification. Production email delivery, OAuth, two-factor checks, shared session storage, login throttling, admin authorization, purge jobs and row policies remain release blockers.
 
 The hosted dashboard uses a fictional fixture of 48 applications. Its visual sparklines are illustrative. The sample charts and totals use browser dates. It offers a single scheduled round per record, local keyword matching, practice prompts, sample listings, offer records and offline templates. Full multi-round scheduling, private PDFs, live feeds, real AI, voice, notifications, weighted offer comparison, advanced metrics, complete data fields, import, background tasks, PWA, admin, backups, production hosting and full QA remain incomplete. No uptime, free capacity, compliance or security guarantee is made.
 

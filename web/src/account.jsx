@@ -14,7 +14,7 @@ async function api(route,method='GET',payload,revision){
  if(payload)headers['Content-Type']=login?'application/x-www-form-urlencoded':'application/json'
  if(revision)headers['If-Match']=String(revision)
  const response=await fetch('/api/v1'+route,{method,headers,body:login?new URLSearchParams(payload):JSON.stringify(payload),cache:'no-store'})
- if(!response.ok)throw new Error(({400:'Check the required fields and dates.',401:'Sign in with your email and password.',403:'Session expired. Reload the page.',404:'This record is unavailable.',409:'A matching record already exists.',412:'A newer version is available. Reload before editing.'})[response.status]||'Request failed. Try again.')
+ if(!response.ok)throw new Error(({400:['/auth/reset','/auth/verify'].includes(route)?'Check your code and any new password. Request a fresh code if yours has expired.':'Check the required fields and dates.',503:'Account mail is unavailable. The local mail profile must be enabled.',401:'Sign in with your email and password.',403:'Session expired. Reload the page.',404:'This record is unavailable.',409:'A matching record already exists.',412:'A newer version is available. Reload before editing.'})[response.status]||'Request failed. Try again.')
  const text=await response.text()
  return text?JSON.parse(text):null
 }
@@ -22,6 +22,8 @@ function Field({name,label,value,type='text',required=true,...props}){
  return <label>{label}<input name={name} defaultValue={value??''} type={type} required={required} {...props}/></label>
 }
 function Workspace(){
+ const [sessions,devices]=useState([]),[notice,message]=useState('')
+ const change=(next,text='')=>{set(next);warn('');message(text)}
  const [me,user]=useState(null),[mode,set]=useState('loading'),[error,warn]=useState(''),[rows,list]=useState([]),[record,edit]=useState({}),[trash,bin]=useState(false),[events,history]=useState([]),[query,search]=useState(''),[offset,page]=useState(0)
  const run=async action=>{warn('');try{await action()}catch(e){warn(e.message)}}
  async function load(q='',deleted=false,n=0){
@@ -38,8 +40,14 @@ function Workspace(){
   event.preventDefault()
   const data=Object.fromEntries(new FormData(event.currentTarget))
   run(async()=>{
-   if(mode==='register'){await api('/auth/register','POST',data);set('login');return}
-   if(mode==='login'){await api('/auth/login','POST',data);await resume();return}
+   if(['register','forgot','resend','verify','reset'].includes(mode)){
+    if(data.token)data.token=data.token.trim()
+    await api('/auth/'+mode,'POST',data)
+    if(mode==='verify'||mode==='reset')change('login',mode==='verify'?'Email verified. Sign in to continue.':'Password updated. Sign in again on each device.')
+    else change(mode==='forgot'?'reset':'verify','If eligible, your code is in the local test mailbox. Wait one minute between requests.')
+    return
+   }
+   if(mode==='login'){message('');await api('/auth/login','POST',data);await resume();return}
    if(mode==='profile'){await api('/me','PUT',{...data,weeklyGoal:Number(data.weeklyGoal)});await resume();return}
    if(mode==='edit'){
     data.submittedOn=data.submittedOn||null
@@ -50,17 +58,29 @@ function Workspace(){
  }
  return <main><header><b>CareerFlow</b>{me&&<button onClick={()=>run(async()=>{await api('/auth/logout','POST');location.reload()})}>Sign out</button>}</header>
  <p>Development workspace · Use test data only</p>
+ {notice&&<p role="status">{notice}</p>}
  {error&&<p role="alert">{error}</p>}
  {mode==='loading'&&<p>Loading…</p>}
- {['login','register'].includes(mode)&&<form key={mode} onSubmit={submit}><h1>{mode==='login'?'Sign in':'Create an account'}</h1>
- {mode==='register'&&<Field name="name" label="Name"/>}
- <Field name="email" type="email" label="Email"/><Field name="password" type="password" label="Password (12–72 characters)" minLength={12} maxLength={72}/>
- <button>Continue</button><button type="button" onClick={()=>{warn('');set(mode==='login'?'register':'login')}}>{mode==='login'?'Register':'Back to sign in'}</button></form>}
+ {['login','register','verify','resend','forgot','reset'].includes(mode)&&<form key={mode} onSubmit={submit}>
+ <h1>{{login:'Sign in',register:'Create an account',verify:'Verify your email',resend:'Request a verification code',forgot:'Forgot your password?',reset:'Choose a new password'}[mode]}</h1>
+ {mode==='register'&&<Field name="name" label="Name" autoComplete="name"/>}
+ {['register','resend','forgot'].includes(mode)&&<p>Development only. The server writes codes to its local test mailbox. No email will be sent.</p>}
+ {['login','register','resend','forgot'].includes(mode)&&<Field name="email" type="email" label="Email" autoComplete="email"/>}
+ {['reset','verify'].includes(mode)&&<><p>Paste the code from the latest test message. It expires in {mode==='reset'?'15 minutes':'24 hours'}.</p><Field name="token" label="One-time code" autoComplete="one-time-code" spellCheck="false"/></>}
+ {['login','register','reset'].includes(mode)&&<Field name="password" type="password" label={mode==='login'?'Password':'Password (12–72 characters, up to 72 bytes)'} autoComplete={mode==='login'?'current-password':'new-password'} minLength={12} maxLength={72}/>}
+ <button>{{login:'Sign in',register:'Create account',verify:'Verify code',resend:'Request code',forgot:'Request reset code',reset:'Reset password'}[mode]}</button>
+ <nav>{mode==='login'?<><button type="button" onClick={()=>change('register')}>Register</button><button type="button" onClick={()=>change('forgot')}>Forgot password?</button><button type="button" onClick={()=>change('verify')}>Verify email</button></>:<button type="button" onClick={()=>change('login')}>Back to sign in</button>}
+ {mode==='verify'&&<button type="button" onClick={()=>change('resend')}>Resend code</button>}
+ {mode==='reset'&&<button type="button" onClick={()=>change('forgot')}>Request another code</button>}
+ {mode==='forgot'&&<button type="button" onClick={()=>change('reset')}>I have a code</button>}</nav></form>}
+ {mode==='sessions'&&<><h1>Active sessions</h1><button onClick={()=>change('workspace')}>Back to applications</button>
+ {sessions.map(s=><section key={s.id}><h2>{s.currentSession?'This session':'Other session'}</h2><p>Started {new Date(s.startedAt).toLocaleString()}</p><p>Expires {new Date(s.expiresAt).toLocaleString()}</p>
+ {!s.currentSession&&<button onClick={()=>run(async()=>{if(!confirm('Sign out this session?'))return;await api('/sessions/'+s.id,'DELETE');devices(await api('/sessions'))})}>Sign out this session</button>}</section>)}</>}
  {mode==='profile'&&<form onSubmit={submit}><h1>Set up your profile</h1>
  <Field name="name" label="Name" value={me.name}/><Field name="skills" label="Skills" value={me.skills}/><Field name="preferredRole" label="Preferred role" value={me.preferredRole}/>
  <Field name="weeklyGoal" label="Weekly application goal" value={me.weeklyGoal} type="number" min={1}/><Field name="timezone" label="Time zone" value={me.timezone}/><Field name="currency" label="Currency" value={me.currency} pattern="INR|USD|EUR|GBP"/><button>Save profile</button></form>}
  {mode==='workspace'&&<><h1>{trash?'Recycle bin':'Welcome, '+me.name}</h1><p>{me.preferredRole} · Weekly target {me.weeklyGoal}</p>
- <nav><button onClick={()=>{edit({});history([]);set('edit')}}>Add application</button><button onClick={()=>set('profile')}>Profile</button><button onClick={()=>run(()=>load('',!trash))}>{trash?'Applications':'Recycle bin'}</button></nav>
+ <nav><button onClick={()=>{edit({});history([]);set('edit')}}>Add application</button><button onClick={()=>set('profile')}>Profile</button><button onClick={()=>run(async()=>{devices(await api('/sessions'));change('sessions')})}>Sessions</button><button onClick={()=>run(()=>load('',!trash))}>{trash?'Applications':'Recycle bin'}</button></nav>
  <form onSubmit={e=>{e.preventDefault();run(()=>load(e.target.query.value,trash))}}><Field name="query" label="Company or role" required={false} value={query}/><button>Search</button></form>
  {!rows.length&&<p>No results on this page.</p>}
  {rows.map(r=><section key={r.id}><h2>{r.jobTitle} · {r.companyName}</h2><p>{r.status} · {r.submittedOn||'Unsubmitted'}</p>

@@ -29,3 +29,18 @@ Example creation body {"companyName":"Cedar Kite Labs","jobTitle":"Backend Assoc
 The routes above are the target. The current client uses GET /api/v1/csrf before writes. Send the returned token using headerName and retain the session cookie. POST /api/v1/auth/register accepts name, email and password as JSON and returns 201. Login is POST form-urlencoded email and password to /api/v1/auth/login. Logout is POST /api/v1/auth/logout. Both return 204 on success. GET and PUT /api/v1/me read and replace onboarding fields name, skills, preferredRole, weeklyGoal, timezone and currency.
 
 GET /api/v1/applications accepts q, offset, limit and trash. POST accepts companyName, jobTitle, status, reference, submittedOn (ISO date required except Saved), location and notes. Use confirmDuplicate=true for an intentional similar title. GET and DELETE /api/v1/applications/{id} retrieve or recycle a record. PUT there replaces the body and requires the integer revision as If-Match. GET /api/v1/applications/{id}/history returns ordered status events. POST /api/v1/trash/{id}/restore requires deletion less than 30 days ago. Permanent cleanup is pending. GET /health/live checks process liveness.
+
+### Account access update (V3)
+
+All writes below require a fresh CSRF token and the corresponding session cookie. Code requests use the development mailbox described in the README. Account creation returns 201 with pending verification. Unverified sign-ins return 401.
+
+| Method and path | JSON input | Result |
+|---|---|---|
+| POST /api/v1/auth/resend | email | 202 for valid requests |
+| POST /api/v1/auth/verify | token | 204 when the pending account is activated |
+| POST /api/v1/auth/forgot | email | 202 for valid requests, even if there is no account |
+| POST /api/v1/auth/reset | token, password | 204 after password replacement and session revocation |
+| GET /api/v1/sessions | none | Current user's active session IDs, start and expiry times, currentSession flag |
+| DELETE /api/v1/sessions/{id} | none | 204 or 404 for missing or foreign sessions |
+
+A code is 43 URL-safe characters and only its SHA-256 digest is stored in the database. Expired, reused and wrong-purpose codes return 400. A replacement invalidates the previous code for that purpose. Repeated requests during the first minute return 202 without creating a new message. Passwords must have at least 12 characters and fit within 72 UTF-8 bytes. A rejected session receives 401 on its next protected request.

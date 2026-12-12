@@ -20,14 +20,14 @@ public class CareerFlow {
      .disabled(!"ACTIVE".equals(r.getString(3))).build(),email.trim().toLowerCase(Locale.ROOT))
     .stream().findFirst().orElseThrow(()->new UsernameNotFoundException("Invalid credentials"));
  }
- @Bean SecurityFilterChain security(HttpSecurity http) throws Exception {
-  return http.authorizeHttpRequests(registry->registry
-    .requestMatchers("/","/index.html","/assets/**","/api/v1/csrf","/api/v1/auth/register","/health/live","/error").permitAll()
+ @Bean SecurityFilterChain security(HttpSecurity http, LoginSessions sessions) throws Exception {
+  return http.addFilterBefore(sessions.guard(),org.springframework.security.web.access.intercept.AuthorizationFilter.class).authorizeHttpRequests(registry->registry
+    .requestMatchers("/","/index.html","/assets/**","/api/v1/csrf","/api/v1/auth/register","/api/v1/auth/verify","/api/v1/auth/resend","/api/v1/auth/forgot","/api/v1/auth/reset","/health/live","/error").permitAll()
     .anyRequest().hasRole("USER"))
    .formLogin(login->login.loginProcessingUrl("/api/v1/auth/login").usernameParameter("email")
-    .successHandler((req,res,a)->res.setStatus(204))
+    .successHandler(sessions::login)
     .failureHandler((req,res,e)->res.setStatus(401)))
-   .logout(out->out.logoutUrl("/api/v1/auth/logout").logoutSuccessHandler((req,res,a)->res.setStatus(204)))
+   .logout(out->out.logoutUrl("/api/v1/auth/logout").addLogoutHandler(sessions::logout).logoutSuccessHandler((req,res,a)->res.setStatus(204)))
    .exceptionHandling(ex->ex.authenticationEntryPoint((req,res,e)->res.setStatus(401)))
    .build();
  }
