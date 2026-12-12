@@ -10,7 +10,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest(properties={"spring.datasource.url=${TEST_JDBC:jdbc:h2:mem:account;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE}","spring.datasource.username=${TEST_USER:sa}","spring.datasource.password="})
+@SpringBootTest(properties={
+ "CAREERFLOW_MFA_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+ "APP_ORIGIN=https://careerflow.example.test",
+ "GITHUB_CLIENT_ID=test","GITHUB_CLIENT_SECRET=fixture",
+ "GOOGLE_CLIENT_ID=test","GOOGLE_CLIENT_SECRET=fixture",
+ "LINKEDIN_CLIENT_ID=test","LINKEDIN_CLIENT_SECRET=fixture","spring.datasource.url=${TEST_JDBC:jdbc:h2:mem:account;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE}","spring.datasource.username=${TEST_USER:sa}","spring.datasource.password="})
 @AutoConfigureMockMvc
 class AccountTest {
  @Autowired MockMvc http;
@@ -114,5 +119,98 @@ class AccountTest {
    }
    http.perform(post("/api/v1/auth/logout").session(session).with(csrf())).andExpect(status().isNoContent());
   }
+ }
+
+ @Test void oauthRedirectsAndState() throws Exception {
+  for(String provider:java.util.List.of("google","github","linkedin")){
+   var result=http.perform(get("/oauth2/authorization/"+provider)).andExpect(status().is3xxRedirection()).andReturn();
+   var location=java.net.URLDecoder.decode(result.getResponse().getRedirectedUrl(),java.nio.charset.StandardCharsets.UTF_8);
+   org.junit.jupiter.api.Assertions.assertTrue(location.contains("state=")&&location.contains("code_challenge=")
+      &&location.contains("code_challenge_method=S256")&&location.contains("https://careerflow.example.test/login/oauth2/code/"+provider),provider);
+   http.perform(get("/login/oauth2/code/"+provider).session((MockHttpSession)result.getRequest().getSession())
+     .param("code","unused").param("state","invalid-state")).andExpect(redirectedUrl("/#provider-error"));
+  }
+ }
+ @Test void throttleResets(){
+  var limit=new LoginThrottle();
+  for(int i=0;i<8;i++)org.junit.jupiter.api.Assertions.assertTrue(limit.allow("email",8,0));
+  org.junit.jupiter.api.Assertions.assertFalse(limit.allow("email",8,59999));
+  org.junit.jupiter.api.Assertions.assertTrue(limit.allow("email",8,60000));
+ }
+ @Test void rfc6238Vector(){
+  org.junit.jupiter.api.Assertions.assertEquals("287082",FactorService.totp("12345678901234567890".getBytes(java.nio.charset.StandardCharsets.US_ASCII),1));
+ }
+ private org.springframework.test.web.servlet.MvcResult securePost(MockHttpSession session,String path,String key,String value,int expected) throws Exception {
+  return http.perform(post("/api/v1/"+path).session(session).with(csrf()).contentType("application/json")
+    .content(json.writeValueAsString(java.util.Map.of(key,value)))).andExpect(status().is(expected)).andReturn();
+ }
+ @Test void secondFactorRequired() throws Exception {
+  String email="secure@example.test",password="sample-password-2026";
+  send("register",json.writeValueAsString(java.util.Map.of("name","Test","email",email,"password",password)),201);
+  verify(email);
+  var signed=login(email,password,204);
+  securePost(signed,"security/enroll","password","incorrect",401);
+  var response=securePost(signed,"security/enroll","password",password,200);
+  String key=json.readTree(response.getResponse().getContentAsString()).get("key").asText();
+  byte[] secret=new org.apache.commons.codec.binary.Base32().decode(key);
+  long step=java.time.Instant.now().getEpochSecond()/30;
+  String first=FactorService.totp(secret,step);
+  var confirmation=securePost(signed,"security/confirm","code",first,200);
+  String backup=json.readTree(confirmation.getResponse().getContentAsString()).get(0).asText();
+  var pending=login(email,password,202);
+  http.perform(get("/api/v1/me").session(pending)).andExpect(status().isUnauthorized());
+  securePost(pending,"sessions/challenge","code",first,401);
+  securePost(pending,"sessions/challenge","code",FactorService.totp(secret,step+1),204);
+  http.perform(get("/api/v1/me").session(pending)).andExpect(status().isOk());
+  securePost(login(email,password,202),"sessions/challenge","code",backup,204);
+  securePost(login(email,password,202),"sessions/challenge","code",backup,401);
+  var expired=login(email,password,202);
+  db.update("update sessions set expires_at=? where digest=?",java.time.OffsetDateTime.now().minusSeconds(10),AccountAccess.digest(expired.getId()));
+  securePost(expired,"sessions/challenge","code",backup,401);
+ }
+
+ @Autowired SocialLogin social;
+
+ @Test void disabledWhenUnconfigured(){
+  var env=new org.springframework.mock.env.MockEnvironment();
+  org.junit.jupiter.api.Assertions.assertTrue(new SocialLogin(env,null,db).providers().isEmpty());
+  org.junit.jupiter.api.Assertions.assertFalse(new FactorService(db,"").configured());
+ }
+ @Test void loginThrottleResponse() throws Exception {
+  for(int i=0;i<9;i++){
+   var result=http.perform(post("/api/v1/auth/login").with(csrf())
+     .with(r->{r.setRemoteAddr("192.0.2.17");return r;})
+     .param("email","limit@example.test").param("password","invalid"));
+   result.andExpect(status().is(i<8?401:429));
+   if(i==8)result.andExpect(header().string("Retry-After","60"));
+  }
+ }
+
+ @Test void linkAndSignInByProviderId() throws Exception {
+  String email="linked@example.test",password="sample-password-2026";
+  send("register",json.writeValueAsString(java.util.Map.of("name","Link","email",email,"password",password)),201);
+  verify(email);
+  var signed=login(email,password,204);
+  securePost(signed,"security/link/github","password",password,204);
+  var authorities=java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("OAUTH2_USER"));
+  var principal=new org.springframework.security.oauth2.core.user.DefaultOAuth2User(authorities,java.util.Map.of("id",123456,"email","unrelated@example.test"),"id");
+  var identity=new org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken(principal,authorities,"github");
+  var request=new org.springframework.mock.web.MockHttpServletRequest();
+  request.setSession(signed);
+  var response=new org.springframework.mock.web.MockHttpServletResponse();
+  social.success(request,response,identity);
+  org.junit.jupiter.api.Assertions.assertEquals("/#linked",response.getRedirectedUrl());
+  var browser=new org.springframework.mock.web.MockHttpServletRequest();
+  var next=new org.springframework.mock.web.MockHttpServletResponse();
+  try{
+   social.success(browser,next,identity);
+   org.junit.jupiter.api.Assertions.assertEquals("/",next.getRedirectedUrl());
+  }finally{org.springframework.security.core.context.SecurityContextHolder.clearContext();}
+  var session=(MockHttpSession)browser.getSession();
+  http.perform(get("/api/v1/me").session(session)).andExpect(jsonPath("$.email").value(email));
+  securePost(session,"security/unlink/github","password",password,204);
+  var rejected=new org.springframework.mock.web.MockHttpServletResponse();
+  social.success(new org.springframework.mock.web.MockHttpServletRequest(),rejected,identity);
+  org.junit.jupiter.api.Assertions.assertEquals("/#provider-error",rejected.getRedirectedUrl());
  }
 }

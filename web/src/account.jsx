@@ -2,6 +2,7 @@ import React,{useState,useEffect} from 'react'
 import {createRoot} from 'react-dom/client'
 import '@fontsource-variable/inter'
 import './account.css'
+import Security,{CodeField,Providers} from './Security'
 
 const statuses='Saved|Applied|Under Review|Shortlisted|Assessment|Interview|HR Discussion|Offer Received|Offer Accepted|Joined|Rejected|Withdrawn|On Hold|Offer Declined|No Response'.split('|')
 async function api(route,method='GET',payload,revision){
@@ -14,7 +15,8 @@ async function api(route,method='GET',payload,revision){
  if(payload)headers['Content-Type']=login?'application/x-www-form-urlencoded':'application/json'
  if(revision)headers['If-Match']=String(revision)
  const response=await fetch('/api/v1'+route,{method,headers,body:login?new URLSearchParams(payload):JSON.stringify(payload),cache:'no-store'})
- if(!response.ok)throw new Error(({400:['/auth/reset','/auth/verify'].includes(route)?'Check your code and any new password. Request a fresh code if yours has expired.':'Check the required fields and dates.',503:'Account mail is unavailable. The local mail profile must be enabled.',401:'Sign in with your email and password.',403:'Session expired. Reload the page.',404:'This record is unavailable.',409:'A matching record already exists.',412:'A newer version is available. Reload before editing.'})[response.status]||'Request failed. Try again.')
+ if(login&&response.status===202)return {challenge:true}
+ if(!response.ok)throw new Error(({400:['/auth/reset','/auth/verify'].includes(route)?'Check your code and any new password. Request a fresh code if yours has expired.':'Check the required fields and dates.',429:'Too many attempts. Wait one minute before trying again.',503:'This service is unavailable. Check the server configuration.',401:route==='/sessions/challenge'?'Code invalid, expired or already used. Try a fresh code or sign in again.':'Check your password and any required code.',403:'Session expired. Reload the page.',404:'This record is unavailable.',409:'A matching record already exists.',412:'A newer version is available. Reload before editing.'})[response.status]||'Request failed. Try again.')
  const text=await response.text()
  return text?JSON.parse(text):null
 }
@@ -22,6 +24,7 @@ function Field({name,label,value,type='text',required=true,...props}){
  return <label>{label}<input name={name} defaultValue={value??''} type={type} required={required} {...props}/></label>
 }
 function Workspace(){
+ const [providers,setProviders]=useState([])
  const [sessions,devices]=useState([]),[notice,message]=useState('')
  const change=(next,text='')=>{set(next);warn('');message(text)}
  const [me,user]=useState(null),[mode,set]=useState('loading'),[error,warn]=useState(''),[rows,list]=useState([]),[record,edit]=useState({}),[trash,bin]=useState(false),[events,history]=useState([]),[query,search]=useState(''),[offset,page]=useState(0)
@@ -35,7 +38,15 @@ function Workspace(){
   if(profile.onboarded)await load()
   else set('profile')
  }
- useEffect(()=>{resume().catch(()=>set('login'))},[])
+ useEffect(()=>{
+  api('/auth/providers').then(setProviders).catch(()=>setProviders([]))
+  const hash=location.hash
+  if(hash)history.replaceState(null,'',location.pathname)
+  if(hash==='#challenge'){change('challenge');return}
+  if(hash==='#linked')message('Provider connected. Sign in to continue.')
+  if(hash==='#provider-error')warn('Provider sign-in failed. Sign in with your password to check your linked accounts.')
+  resume().catch(()=>set('login'))
+ },[])
  function submit(event){
   event.preventDefault()
   const data=Object.fromEntries(new FormData(event.currentTarget))
@@ -47,7 +58,13 @@ function Workspace(){
     else change(mode==='forgot'?'reset':'verify','If eligible, your code is in the local test mailbox. Wait one minute between requests.')
     return
    }
-   if(mode==='login'){message('');await api('/auth/login','POST',data);await resume();return}
+   if(mode==='login'){
+    message('')
+    const result=await api('/auth/login','POST',data)
+    if(result?.challenge){change('challenge');return}
+    await resume();return
+   }
+   if(mode==='challenge'){await api('/sessions/challenge','POST',data);await resume();return}
    if(mode==='profile'){await api('/me','PUT',{...data,weeklyGoal:Number(data.weeklyGoal)});await resume();return}
    if(mode==='edit'){
     data.submittedOn=data.submittedOn||null
@@ -60,6 +77,9 @@ function Workspace(){
  <p>Development workspace · Use test data only</p>
  {notice&&<p role="status">{notice}</p>}
  {error&&<p role="alert">{error}</p>}
+ {mode==='login'&&<Providers providers={providers}/>}
+ {mode==='challenge'&&<form key="challenge" onSubmit={submit}><h1>Verify sign-in</h1><p>Enter a fresh code within five minutes. If you just enabled two-factor authentication, wait for the next code.</p><CodeField/><button>Verify</button><button type="button" onClick={()=>change('login')}>Return to sign in</button></form>}
+ {mode==='security'&&<Security api={api} providers={providers} back={()=>change('workspace')}/>}
  {mode==='loading'&&<p>Loading…</p>}
  {['login','register','verify','resend','forgot','reset'].includes(mode)&&<form key={mode} onSubmit={submit}>
  <h1>{{login:'Sign in',register:'Create an account',verify:'Verify your email',resend:'Request a verification code',forgot:'Forgot your password?',reset:'Choose a new password'}[mode]}</h1>
@@ -80,7 +100,7 @@ function Workspace(){
  <Field name="name" label="Name" value={me.name}/><Field name="skills" label="Skills" value={me.skills}/><Field name="preferredRole" label="Preferred role" value={me.preferredRole}/>
  <Field name="weeklyGoal" label="Weekly application goal" value={me.weeklyGoal} type="number" min={1}/><Field name="timezone" label="Time zone" value={me.timezone}/><Field name="currency" label="Currency" value={me.currency} pattern="INR|USD|EUR|GBP"/><button>Save profile</button></form>}
  {mode==='workspace'&&<><h1>{trash?'Recycle bin':'Welcome, '+me.name}</h1><p>{me.preferredRole} · Weekly target {me.weeklyGoal}</p>
- <nav><button onClick={()=>{edit({});history([]);set('edit')}}>Add application</button><button onClick={()=>set('profile')}>Profile</button><button onClick={()=>run(async()=>{devices(await api('/sessions'));change('sessions')})}>Sessions</button><button onClick={()=>run(()=>load('',!trash))}>{trash?'Applications':'Recycle bin'}</button></nav>
+ <nav><button onClick={()=>{edit({});history([]);set('edit')}}>Add application</button><button onClick={()=>set('profile')}>Profile</button><button onClick={()=>change('security')}>Security</button><button onClick={()=>run(async()=>{devices(await api('/sessions'));change('sessions')})}>Sessions</button><button onClick={()=>run(()=>load('',!trash))}>{trash?'Applications':'Recycle bin'}</button></nav>
  <form onSubmit={e=>{e.preventDefault();run(()=>load(e.target.query.value,trash))}}><Field name="query" label="Company or role" required={false} value={query}/><button>Search</button></form>
  {!rows.length&&<p>No results on this page.</p>}
  {rows.map(r=><section key={r.id}><h2>{r.jobTitle} · {r.companyName}</h2><p>{r.status} · {r.submittedOn||'Unsubmitted'}</p>

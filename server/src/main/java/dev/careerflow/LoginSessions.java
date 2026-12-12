@@ -3,6 +3,13 @@ package dev.careerflow;
 import jakarta.servlet.*;
 import jakarta.servlet.http.*;
 import java.time.*;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.transaction.annotation.Transactional;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.NotBlank;
 import java.util.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -16,14 +23,56 @@ import static dev.careerflow.AccountAccess.digest;
 @RequestMapping("/api/v1/sessions")
 class LoginSessions {
  private final JdbcTemplate db;
- LoginSessions(JdbcTemplate db){this.db=db;}
+ private final FactorService factors;
+ LoginSessions(JdbcTemplate db,FactorService factors){this.db=db;this.factors=factors;}
 
- void login(HttpServletRequest req,HttpServletResponse res,Authentication auth){
+ @Transactional
+ public void login(HttpServletRequest req,HttpServletResponse res,Authentication auth){
+  start(req,res,auth.getName());
+ }
+
+ static void clear(HttpServletRequest req){
+  SecurityContextHolder.clearContext();
+  if(req.getSession(false)!=null)req.getSession().invalidate();
+ }
+
+ private void establish(HttpServletRequest req,HttpServletResponse res,String email){
+  var context=SecurityContextHolder.createEmptyContext();
+  context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(email,null,List.of(new SimpleGrantedAuthority("ROLE_USER"))));
+  SecurityContextHolder.setContext(context);
+  new HttpSessionSecurityContextRepository().saveContext(context,req,res);
+ }
+
+ @Transactional
+ public boolean start(HttpServletRequest req,HttpServletResponse res,String email){
+  clear(req);
+  UUID id=db.queryForObject("select id from users where email=? and account_state='ACTIVE' for update",UUID.class,email);
+  boolean pending=factors.enabled(id);
   var now=OffsetDateTime.now(ZoneOffset.UTC);
-  String hash=digest(req.getSession().getId());
-  db.update("insert into sessions(id,user_id,digest,started_at,expires_at) select ?,id,?,?,? from users where email=? and account_state='ACTIVE'",
-     UUID.randomUUID(),hash,now,now.plusDays(7),auth.getName());
-  res.setStatus(204);
+  db.update("insert into sessions(id,user_id,digest,started_at,expires_at,pending) values(?,?,?,?,?,?)",
+    UUID.randomUUID(),id,digest(req.getSession().getId()),now,pending?now.plusMinutes(5):now.plusDays(7),pending);
+  if(!pending)establish(req,res,email);
+  res.setStatus(pending?202:204);
+  return pending;
+ }
+
+ record Challenge(@NotBlank @Pattern(regexp="[0-9]{6}|[a-f0-9]{24}") String code){}
+ @PostMapping("/challenge") @Transactional @ResponseStatus(HttpStatus.NO_CONTENT)
+ void finish(HttpServletRequest req,HttpServletResponse res,@RequestBody @Valid Challenge input){
+  var session=req.getSession(false);
+  if(session==null)throw FactorService.invalid();
+  String old=digest(session.getId());
+  var users=db.queryForList("""
+   select u.id,u.email from users u join sessions s on s.user_id=u.id
+   where s.digest=? and s.pending=true and s.expires_at>current_timestamp and u.account_state='ACTIVE' for update
+   """,old);
+  if(users.isEmpty())throw FactorService.invalid();
+  UUID id=(UUID)users.getFirst().get("id");
+  factors.check(id,input.code);
+  req.changeSessionId();
+  if(db.update("update sessions set pending=false,digest=?,expires_at=? where digest=? and pending=true",
+     digest(session.getId()),OffsetDateTime.now().plusDays(7),old)!=1)throw FactorService.invalid();
+  establish(req,res,users.getFirst().get("email").toString());
  }
 
  void logout(HttpServletRequest req,HttpServletResponse res,Authentication auth){
@@ -39,7 +88,7 @@ class LoginSessions {
     var session=req.getSession(false);
     if(session==null || db.queryForObject("""
      select count(*) from sessions s join users u on s.user_id=u.id
-     where s.digest=? and u.email=? and s.expires_at>current_timestamp and u.account_state='ACTIVE'
+     where s.pending=false and s.digest=? and u.email=? and s.expires_at>current_timestamp and u.account_state='ACTIVE'
      """,Integer.class,digest(session.getId()),auth.getName())!=1){
      SecurityContextHolder.clearContext();
      if(session!=null)session.invalidate();
@@ -55,7 +104,7 @@ class LoginSessions {
  List<Map<String,Object>> list(Authentication auth,HttpSession session){
   return db.queryForList("""
    select id,started_at as "startedAt",expires_at as "expiresAt",digest=? as "currentSession"
-   from sessions where user_id=(select id from users where email=?) and expires_at>current_timestamp
+   from sessions where pending=false and user_id=(select id from users where email=?) and expires_at>current_timestamp
    order by started_at desc
    """,digest(session.getId()),auth.getName());
  }

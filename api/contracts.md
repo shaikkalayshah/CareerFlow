@@ -44,3 +44,21 @@ All writes below require a fresh CSRF token and the corresponding session cookie
 | DELETE /api/v1/sessions/{id} | none | 204 or 404 for missing or foreign sessions |
 
 A code is 43 URL-safe characters and only its SHA-256 digest is stored in the database. Expired, reused and wrong-purpose codes return 400. A replacement invalidates the previous code for that purpose. Repeated requests during the first minute return 202 without creating a new message. Passwords must have at least 12 characters and fit within 72 UTF-8 bytes. A rejected session receives 401 on its next protected request.
+
+### Sign-in controls (V4)
+
+Password login returns 204 on complete authentication or 202 for a pending second factor. Send a fresh CSRF token and the same session cookie with POST requests. A pending session has no private API access. Login throttling returns 429 and a Retry-After header.
+
+| Route | Input | Output |
+|---|---|---|
+| GET /api/v1/auth/providers | None | Enabled provider names |
+| GET /api/v1/security | Authenticated | available, enabled, linked |
+| POST /api/v1/security/enroll | password | Manual setup key |
+| POST /api/v1/security/confirm | code | Eight recovery codes, shown once |
+| POST /api/v1/security/disable | password, code | 204 |
+| POST /api/v1/sessions/challenge | code | 204 and rotated session identifier |
+| POST /api/v1/security/link/{provider} | password | 204 and a five-minute linking intent |
+| POST /api/v1/security/unlink/{provider} | password | 204 |
+| GET /oauth2/authorization/{provider} | Browser redirect | Provider consent screen |
+
+Provider callbacks use /login/oauth2/code/{provider}. See docs/sign-in.md for scope and setup. V4 adds factors, recovery_codes, oauth_accounts and sessions.pending. Pending logins are hidden from the active session list and are revoked by a password reset.

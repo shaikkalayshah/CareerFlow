@@ -51,11 +51,15 @@ Use http://127.0.0.1:8080 only on loopback for the local HTTP override. Keep sec
 
 Run `mvn package` after copying the frontend to build the executable jar.
 
+## Account security
+
+[Set up authenticator codes, recovery codes and linked Google, GitHub or LinkedIn sign-in](docs/sign-in.md). Provider credentials and the authenticator encryption key are optional for local password-only development. Real provider sign-in has not been tested.
+
 ## Evidence and boundaries
 
 The public React build passed five Node model tests. A Chrome check added a role and verified the total and first row. The account React build compiled. The original four Spring MockMvc test methods passed on an isolated PostgreSQL 16.4 database with Java 21, including CSRF rejection, validation, login, duplicate registration, profile changes, application ownership, duplicate warning, stale edit, history, deletion and restore. The local test runtime used explicit Java 21 source and target compiler settings and the Mockito Java agent. H2 is the default test adapter. After correcting Mockito initialization, all four tests also passed on H2. Use TEST_JDBC and TEST_USER only for a fresh disposable test database with isolated local authentication. Never target a live database.
 
-The private client has not had an end-to-end browser test. No public account service is deployed. BCrypt, CSRF, principal-scoped JDBC queries, secure cookie defaults and an idle timeout are present. Development accounts require verification. Production email delivery, OAuth, two-factor checks, shared session storage, login throttling, admin authorization, purge jobs and row policies remain release blockers.
+The private client has not had an end-to-end browser test. No public account service is deployed. BCrypt, CSRF, principal-scoped JDBC queries, secure cookie defaults and an idle timeout are present. Development accounts require verification. Production email delivery, live provider validation, authenticator browser testing, shared session storage, distributed throttling, admin authorization, purge jobs and row policies remain release blockers.
 
 The hosted dashboard uses a fictional fixture of 48 applications. Its visual sparklines are illustrative. The sample charts and totals use browser dates. It offers a single scheduled round per record, local keyword matching, practice prompts, sample listings, offer records and offline templates. Full multi-round scheduling, private PDFs, live feeds, real AI, voice, notifications, weighted offer comparison, advanced metrics, complete data fields, import, background tasks, PWA, admin, backups, production hosting and full QA remain incomplete. No uptime, free capacity, compliance or security guarantee is made.
 
