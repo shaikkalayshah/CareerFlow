@@ -1,2 +1,72 @@
 # CareerFlow
-AI-powered career management platform built with React, Java Spring Boot and PostgreSQL.
+
+AI-powered career management platform built with React, Java Spring Boot and PostgreSQL. AI features are planned and disabled in this pilot.
+
+[Open the public demo](https://careerflow-pilot-in.coiledcondor4.chatgpt.site) · [Product introduction](https://careerflow-pilot-in.coiledcondor4.chatgpt.site/#welcome)
+
+**Development pilot • 13 December 2026**
+The hosted demo uses fictional records and resets on reload. This package contains the separate React account client and Spring Boot service under development. The demo never connects to this database. Use fictional information only.
+
+## Public demo source
+
+The `demo/` directory contains the standalone React dashboard. From that directory run `npm ci`, `node --test src/model.test.mjs`, then `npm run build`. Run `npm exec vite` to explore locally. The separate `web/` directory is the account client for the Spring Boot service.
+
+## Run locally
+
+Prerequisites are Java 21 JDK, Maven 3.9+, Node 22.12+ with npm and a disposable PostgreSQL database. Use a dedicated local role that owns only this database. Configure JDBC_URL, DB_USER and DB_PASSWORD in your IDE or process environment. Example JDBC URL is jdbc:postgresql://localhost:5432/careerflow. Do not commit credentials.
+
+From the project root on Windows PowerShell run
+
+```powershell
+Set-Location web
+npm ci
+npm run build
+Set-Location ../server
+New-Item -ItemType Directory -Force src/main/resources/static
+Copy-Item -Recurse -Force ../web/dist/* src/main/resources/static/
+mvn test
+mvn spring-boot:run "-Dspring-boot.run.arguments=--server.address=127.0.0.1 --server.servlet.session.cookie.secure=false"
+```
+
+On Linux or macOS run
+
+```sh
+(cd web && npm ci && npm run build)
+mkdir -p server/src/main/resources/static
+cp -R web/dist/. server/src/main/resources/static/
+cd server
+mvn test
+mvn spring-boot:run -Dspring-boot.run.arguments="--server.address=127.0.0.1 --server.servlet.session.cookie.secure=false"
+```
+
+Use http://127.0.0.1:8080 only on loopback for the local HTTP override. Keep secure cookies enabled for HTTPS. Flyway applies both migrations on startup. Use Register with a fictional email and a unique test password, sign in, set role, skills and goal, then add a role and view its timeline. Delete and restore through Recycle bin. Run mvn package after copying the frontend to build the executable jar.
+
+## Evidence and boundaries
+
+The public React build passed five Node model tests. A Chrome check added a role and verified the total and first row. The account React build compiled. Four Spring MockMvc test methods passed on an isolated PostgreSQL 16.4 database with Java 21, including CSRF rejection, validation, login, duplicate registration, profile changes, application ownership, duplicate warning, stale edit, history, deletion and restore. The local test runtime used explicit Java 21 source and target compiler settings and the Mockito Java agent. H2 is the default test adapter. After correcting Mockito initialization, all four tests also passed on H2. Use TEST_JDBC and TEST_USER only for a fresh disposable test database with isolated local authentication. Never target a live database.
+
+The private client has not had an end-to-end browser test. The CI definition is unverified. No public account service is deployed. BCrypt, CSRF, principal-scoped JDBC queries, secure cookie defaults and an idle timeout are present. Registration activates immediately in this development build. Email verification, password recovery, OAuth, two-factor checks, absolute session expiry, throttling, admin authorization, purge jobs and row policies remain release blockers.
+
+The hosted dashboard uses a fictional fixture of 48 applications. Its visual sparklines are illustrative. The sample charts and totals use browser dates. It offers a single scheduled round per record, local keyword matching, practice prompts, sample listings, offer records and offline templates. Full multi-round scheduling, private PDFs, live feeds, real AI, voice, notifications, weighted offer comparison, advanced metrics, complete data fields, import, background tasks, PWA, admin, backups, production hosting and full QA remain incomplete. No uptime, free capacity, compliance or security guarantee is made.
+
+## Approved pilot architecture
+
+1. Prefer React, TypeScript and Spring Boot with PostgreSQL. Use Sites for the public experience and interactive fictional demo. Serve the signed-in React build and API together on a Java host for first-party cookies. Alternative — use a Sites Worker with D1 and R2 for the application, trading away the Java backend and PostgreSQL-specific controls. A second option is a Sites gateway to a Java origin, subject to cookie and origin validation.
+2. Use a ₹0 pilot with bounded shared capacity. Keep production release gated on recovery, security, delivery and performance evidence. No automatic plan upgrades. If all targets apply from first public use, keep the site demo-only until sufficient free infrastructure is verified.
+3. Keep private AI processing disabled until a suitable provider and retention terms are approved. Use local keyword analysis and templates meanwhile. Obtain separate opt-in for reminders, review each recruiter communication and show an exact data preview before AI sharing.
+
+## Review order
+
+- [Architecture, provider evidence and operating model](docs/architecture.md)
+- [ER diagram](docs/relationships.pdf) and [data dictionary](docs/dictionary.md)
+- [HTTP contracts](api/contracts.md)
+- [Environment and recovery](ops/operations.md)
+- [Delivery and acceptance](tests/acceptance.md)
+
+## Repository map
+
+`demo/src/` contains the fictional workspace and its model tests. `web/src/account.jsx` is the signed-in client. `server/src/main/java/dev/careerflow/` contains the Spring Boot service and controllers. Flyway migrations are in `server/src/main/resources/db/migration/`. The verification workflow in `.github/workflows/verify.yml` builds both clients and runs demo and Java tests. See `tests/acceptance.md` for pending release checks.
+
+## Planned small acceptance fixture
+
+An isolated recruiter session opens as fictional graduate Mira Rao in Hyderabad, targeting Java backend roles with a weekly goal of four. Cedar Kite Labs has an interview for Backend Associate, two rounds and one linked resume. Fern Circuit has offered a Graduate Engineer position after an interview. Blue Orchard has rejected an application. North Prism is saved. All names and records are illustrative. Reset destroys only this session's sandbox. Disable external calls, uploads and outbound messages in shared demonstrations. A registered user's optional sample set uses a removable batch ID and is excluded from personal analytics by default.

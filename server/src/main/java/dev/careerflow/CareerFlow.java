@@ -1,0 +1,34 @@
+package dev.careerflow;
+
+import java.util.*;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.context.annotation.Bean;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.core.userdetails.*;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.web.SecurityFilterChain;
+
+@SpringBootApplication
+public class CareerFlow {
+ public static void main(String[] args){ SpringApplication.run(CareerFlow.class,args); }
+ @Bean BCryptPasswordEncoder encoder(){ return new BCryptPasswordEncoder(12); }
+ @Bean UserDetailsService users(JdbcTemplate db){
+  return email -> db.query("select email,password_hash,account_state from users where email=?",
+    (r,i)->User.withUsername(r.getString(1)).password(r.getString(2)).roles("USER")
+     .disabled(!"ACTIVE".equals(r.getString(3))).build(),email.trim().toLowerCase(Locale.ROOT))
+    .stream().findFirst().orElseThrow(()->new UsernameNotFoundException("Invalid credentials"));
+ }
+ @Bean SecurityFilterChain security(HttpSecurity http) throws Exception {
+  return http.authorizeHttpRequests(registry->registry
+    .requestMatchers("/","/index.html","/assets/**","/api/v1/csrf","/api/v1/auth/register","/health/live","/error").permitAll()
+    .anyRequest().hasRole("USER"))
+   .formLogin(login->login.loginProcessingUrl("/api/v1/auth/login").usernameParameter("email")
+    .successHandler((req,res,a)->res.setStatus(204))
+    .failureHandler((req,res,e)->res.setStatus(401)))
+   .logout(out->out.logoutUrl("/api/v1/auth/logout").logoutSuccessHandler((req,res,a)->res.setStatus(204)))
+   .exceptionHandling(ex->ex.authenticationEntryPoint((req,res,e)->res.setStatus(401)))
+   .build();
+ }
+}

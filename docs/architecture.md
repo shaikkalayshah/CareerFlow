@@ -1,0 +1,45 @@
+# Architecture and capacity review
+
+## Proposed service boundaries
+
+The public Sites build contains the landing page, dashboard preview, benefits, interactive demo, features, process, about, FAQ, free access, support, social and legal pages. Get Started opens the Java-hosted application. Share components across builds and isolate cookies by origin. No secret or private data belongs in the public build.
+
+Use a modular monolith. Spring MVC controllers validate DTOs, Spring Security establishes the principal, services enforce ownership and transactions, repositories issue parameterized queries. Modules are identity, profile, pipeline, interviews, documents, discovery, practice, compensation, insights, assistant, delivery and operations. Use Java 21, Maven, Flyway and PostgreSQL. PostgreSQL adds row policies and partial unique indexes over the owner's familiar MySQL stack. Avoid a separate broker until measured load requires one.
+
+The browser talks only to its own origin for private APIs. Only server adapters reach object storage, OAuth, Calendar, AI, mail and job APIs. An authenticated scheduled trigger wakes a bounded worker. Claim due rows with leases, commit before network calls, persist outcomes and deduplicate by event key. Recheck consent, deletion, account status and quotas at execution. Retry transient failures at most three times with jitter and Retry-After. Reconcile ambiguous provider receipts before retrying. No blind retries of sends. Track overdue jobs and missed runs externally.
+
+## Technology selection evidence
+
+| Area | Candidate and constraint | Response |
+|---|---|---|
+| UI and hosting | React + Vite for static output and code splitting. Sites supports static assets and Worker modules. A JVM needs separate compute. [Render free](https://render.com/docs/free) sleeps after 15 idle minutes. | Compare cold and warm latency. In-process timers alone cannot guarantee delivery. Require independent scheduler and availability probe. |
+| Data | [Supabase Free](https://supabase.com/pricing) lists 500 MB database, 1 GB files and inactivity pausing. [Backup guidance](https://supabase.com/docs/guides/platform/backups) recommends off-site dumps on free plans. | Disable public schema exposure. Budget database and private blobs independently. 100 users × 20 PDFs × 5 MB = 10 GB before backups. At full use even ten users consume roughly 1 GB. Reserve headroom and show capacity errors. |
+| Identity | Spring Security with Argon2id, TOTP and OAuth clients versus outsourced auth. | More engineering, direct session and revocation control. Register Google, GitHub and LinkedIn callbacks separately. Confirm scopes and product access. |
+| Email | [Resend free](https://resend.com/pricing) lists 100 per day across the account. 100 users could request 1,000 reminders daily. | Verify domain, reserve capacity for account mail, enforce global and personal counters and show undelivered reminders in-app. Never mark a queued email delivered. |
+| AI | [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing) flags product improvement use for free-tier content. Local templates need no provider but cannot supply model evaluation. | Block private payloads pending terms review. Do not promise 2,000 text requests or 300 voice sessions daily across 100 users. Display unavailable states. |
+| Jobs | [Adzuna terms](https://developer.adzuna.com/docs/terms_of_service) govern publishing and access. | Confirm India inventory, attribution, refresh, caching and redistribution rights before activating. Fall back to moderated listings. No scraping. |
+| Delivery | GitHub Actions proposed for public-repository CI, Actuator and Micrometer for health and timing, external probe for downtime. | Validate runner quotas, alert channel, scheduler and backup destination before production. Keep private data out of CI artifacts. |
+
+No provider account, region, domain, credits, uptime commitment or recovery capacity is assumed. Check limits again before enabling adapters. Use hard caps and disable paid fallback. Keep the application's per-user quotas distinct from shared capacity.
+
+## Product and access model
+
+Use a collapsible sidebar, breadcrumbs, global search, quick add, alerts, profile and assistant drawer. At tablet widths collapse navigation. At mobile widths show a menu and bottom navigation with Dashboard, Applications, Interviews and More. Use responsive bento cards with a weekly goal, pipeline, upcoming deadlines, recent changes, recommended jobs, ATS estimate, practice and daily insight. Provide text tables for charts, keyboard status controls alongside drag, recoverable errors, skeletons, focus return, reduced motion and system/light/dark themes. Select fonts, brand and colors in design review.
+
+Registration proceeds through verification, welcome, personal details, skills, roles, weekly goal, optional sample data and a skippable tour. Settings control security, sessions, preferences and privacy. Store only essential session cookies until opt-in. Cache only public assets and generic offline practice questions in the PWA. Never cache authenticated HTML, responses, conversations, documents or exports.
+
+Use HTTPS, host-only Secure HttpOnly SameSite=Lax session cookies, CSRF tokens for writes, restrictive CSP, output encoding, input bounds, per-account and network throttling, generic recovery responses and escalating login cooldowns. Rotate session identifiers after authentication, expire after seven days even with Remember me, and revoke on password reset, suspension and deletion. Remember me only changes browser persistence. Store token digests, encrypt TOTP secrets, hash single-use backup codes and alert on unfamiliar devices. Use OAuth state, PKCE where supported and OIDC nonce where applicable. Require reauthentication for account linking, exports and deletion. Use separate calendar consent.
+
+Database access uses transaction-local principal IDs and forced row policies on private tables. Use a non-owner runtime role without policy bypass. Restrict administration to account state, public content, reports and sanitized aggregates. Never provide a private resource lookup by arbitrary user ID to admins. Constrain worker privileges to necessary tasks. Enforce tenant-matching foreign keys. Separate demo storage and identities. No personal content in traces or logs.
+
+## Measurement rules
+
+Use distinct application IDs and historical milestones. Group submitted cohorts by submitted_at in the user's IANA zone. Never infer submission from creation. Exclude trash, samples and unsubmitted saves. Retain milestone dates through backward transitions. Count an offer as evidence of an offer only, never invent an interview. Flag direct offers separately when interpreting the specified offers/interviewed ratio. Show unavailable for zero denominators. Record first response explicitly, exclude missing responses and reject negative durations.
+
+Success = offered / submitted. Interview conversion = interviewed / submitted. Offer conversion = offered / interviewed. Weekly progress = submissions since local Monday / weekly goal. Preparation = earned / possible. Multiply ratios by 100. Calculate first-response duration before averaging. Show current status distributions separately from historical conversions. Break down by company, source, linked version, skills and weekly/monthly intervals. Define active as submitted and outside joined, rejected, withdrawn, declined and no response. Show accepted and joined as selected without double counting.
+
+Job match = sum of observed weight × dimension score divided by observed weight. Skills 45, experience 20, role 15, location 10 and salary 10. Use required skill coverage, experience within range, normalized role membership, allowed location or remote, and salary overlap in the same currency. Report missing inputs, observed weight and unavailable if none. Separate alignment from hiring odds. Remove expired listings from recommendations.
+
+ATS estimate = 100 × distinct matched required terms / distinct required terms after case normalization and reviewed aliases. Preserve C++ and C# tokens. Report unmatched terms and unavailable extraction. Avoid guarantees. For offers normalize annual amounts including LPA × 100,000. Monthly take-home estimate = (annual fixed cash − user-entered annual deductions) / 12. Show variable pay separately. Compare currencies only with an explicit dated conversion rate. Use eight user-rated dimensions on a 1–5 scale, score 100 × sum(weight × rating) / (5 × sum of weights). Require complete ratings for weighted criteria and positive total weight.
+
+Treat job and resume text as untrusted content. AI returns drafts with evidence references, educational STAR feedback and editable suggestions. Reject claims unsupported by supplied facts. Ask before microphone access and explain any remote transcription. Avoid retaining raw voice. Require explicit confirmation of recipient, subject and exact body for each external message. Changes void approval.

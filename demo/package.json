@@ -1,0 +1,1 @@
+{"name":"careerflow","private":true,"scripts":{"build":"vite build"},"dependencies":{"react":"^19.2.0","react-dom":"^19.2.0","lucide-react":"^0.570.0","vite":"^7.2.0","@fontsource-variable/inter":"^5.2.0"}}

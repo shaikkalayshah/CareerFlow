@@ -1,0 +1,84 @@
+# Logical schema and data dictionary
+
+Draft for PostgreSQL review. Each row has an implicit UUID id primary key, created_at and updated_at UTC timestamps. The second column lists required foreign keys by target table name, with ? for optional. Use singular target_id as the column name. The third column lists business fields. Unmarked fields are bounded text. Types are d date, t UTC timestamp, n decimal, i integer, b boolean, j validated JSON, x encrypted bytes. A trailing ? indicates nullable. U lists unique key groups, with + separating columns and commas separating groups. Owner means users_id, implemented as user_id. Child rows inherit owner by composite FK and also store it directly. A child of a public catalog retains its explicit owner. Public catalog access is read-only for members. Never expose server-only attributes through generic serializers.
+
+## Identity
+| Entity | References | Fields and purpose | U |
+|---|---|---|---|
+| users | | normalized_email password_hash? state verified_at:t? deletion_at:t? | normalized_email |
+| roles | | code | code |
+| user_roles | users roles | granted_at:t | owner+role |
+| sessions | users | token_digest device_label network_digest remembered:b expires_at:t revoked_at:t? last_seen:t | token_digest |
+| oauth_accounts | users | provider subject scopes:j refresh_token:x? | provider+subject |
+| verification_tokens | users | purpose digest expires_at:t used_at:t? | digest |
+| factors | users | kind secret:x? recovery_digest? last_step:i? confirmed_at:t? | |
+| consents | users | purpose provider policy_version scope:j granted_at:t revoked_at:t? | |
+| profiles | users | name photo_key? phone? location? qualifications? employment_status? github? linkedin? portfolio? onboarding_step | owner |
+| preferences | users | timezone currency locale theme roles:j locations:j expected_annual:n? years:n? | owner |
+| skills | | label aliases:j | label |
+| user_skills | users skills | proficiency? | owner+skill |
+| education | users | institution qualification start:d? end:d? | |
+| experience | users | employer title start:d end:d? description? | |
+| user_goals | users | week_start:d target:i | owner+week_start |
+| demo_batches | users | fixture_version expires_at:t? | |
+## Pipeline
+| Entity | References | Fields and purpose | U |
+|---|---|---|---|
+| companies | users | name normalized_name website? rating:n? | owner+normalized_name |
+| applications | users companies resume_versions? job_listings? demo_batches? | title status description? posting_url? submitted_at:t? deadline:t? location? mode? employment_type? experience? salary_min:n? salary_max:n? currency? recruiter_name? recruiter_email? recruiter_phone? source? priority? follow_up_at:t? reference? first_response_at:t? deleted_at:t? version:i | owner+company+reference when present |
+| application_skills | applications skills | required:b | application+skill |
+| application_history | applications | event from_status? to_status? occurred_at:t change_set:j sequence:i | application+sequence |
+| application_notes | applications | body | |
+| tags | users | label | owner+label |
+| application_tags | applications tags | | application+tag |
+| interviews | applications | label | |
+| interview_rounds | interviews | sequence:i type custom_label? starts_at:t timezone minutes:i meeting_url? venue? status result? notes? calendar_event_id? | interview+sequence |
+| interview_feedback | interview_rounds | feedback next_steps? | |
+| resumes | users demo_batches? | label | |
+| resume_versions | resumes | sequence:i object_key? bytes:i digest scan_state builder_data:j? | resume+sequence,object_key |
+| resume_analysis | resume_versions applications? | keywords:j matched:j missing:j score:n? feedback? | |
+## Discovery and practice
+| Entity | References | Fields and purpose | U |
+|---|---|---|---|
+| job_listings | | provider external_id fingerprint employer title description url location? mode? type? min_years:n? max_years:n? salary_min:n? salary_max:n? currency? expires_at:t? state attribution? | provider+external_id |
+| job_skills | job_listings skills | | listing+skill |
+| saved_jobs | users job_listings | saved_at:t | owner+listing |
+| job_matches | users job_listings | score:n? components:j coverage:n model_version | owner+listing |
+| job_reports | users job_listings | reason state | |
+| questions | | category role skill? prompt choices:j? solution rubric:j max_points:i published:b | |
+| aptitude_tests | | title duration_minutes:i | |
+| test_questions | aptitude_tests questions | position:i | test+position,test+question |
+| test_attempts | users aptitude_tests? | started_at:t finished_at:t? earned:n? possible:n | |
+| answers | test_attempts questions | response points:n? feedback? | attempt+question |
+| mock_interviews | users applications? ai_conversations? | role mode prompts:j answers:j score:n? completed_at:t? | |
+| job_offers | users applications? demo_batches? | employer title currency ctc:n base:n deductions:n? bonus:n? location? relocation? mode? deadline:t? ratings:j status | |
+| offer_benefits | job_offers | name annual_value:n? | |
+| comparison_weights | users | criteria:j | owner |
+## Operations and AI
+| Entity | References | Fields and purpose | U |
+|---|---|---|---|
+| notification_preferences | users | event channel enabled:b offsets:j local_time? weekday:i? | owner+event+channel |
+| reminders | users applications? interview_rounds? job_offers? | event due_at:t dedupe_key state | owner+dedupe_key |
+| notifications | users reminders? | event_key channel body read_at:t? delivery_state | owner+event_key+channel |
+| ai_conversations | users | title expires_at:t | |
+| ai_messages | ai_conversations | speaker content expires_at:t | |
+| ai_evaluations | ai_messages mock_interviews? | rubric:j score:n? evidence:j expires_at:t | |
+| ai_usage | users | local_day:d kind reserved:i consumed:i | owner+local_day+kind |
+| activity_logs | users applications? | kind occurred_at:t summary | |
+| announcements | users | title body starts_at:t ends_at:t? | |
+| audit_logs | users? | action target_digest? result trace_id | |
+| api_usage | | provider operation bucket:t requests:i errors:i latency_ms:n | provider+operation+bucket |
+| quota_rules | | key limit:i period revision:i | key |
+| usage_counters | users? | scope kind window_start:t count:i | scope+kind+window_start |
+| outbox | users? consents? | kind payload:x dedupe_key due_at:t lease_until:t? attempts:i state receipt? | dedupe_key |
+| approvals | users | action payload_digest approved_at:t used_at:t? expires_at:t | |
+| request_keys | users | operation key request_digest response_id? expires_at:t | owner+operation+key |
+| error_logs | | trace_id category route_template status:i expires_at:t | |
+| backup_runs | | started_at:t finished_at:t? manifest_digest? state expires_at:t | |
+## Integrity and retention
+
+Add unique (owner,id) on every owned parent. All private FK joins include owner. Require positive goal, duration and sequence, nonnegative amounts and counts, ordered ranges, valid currency, enums and score bounds. Require either clean private object metadata or builder data for a version. Reserve upload slots under a user lock including pending files. Count each stored PDF version against 20. Mark missing references null. Mask deleted records and resolve restore conflicts before reactivation.
+
+Index all FKs, active applications by (owner,status,submitted_at,id), normalized title and company for search, history by (application,occurred_at), rounds by (owner,starts_at), listings by (state,expires_at), due queue by (state,due_at), session expiry and every purge timestamp. Use a separate migration role. Transactions combine application mutation, history, reminder changes and outbox. Lock version numbers and quota counters atomically. The AI usage ledger is authoritative for AI, other counters track non-AI and global limits.
+
+Cascade private children on hard deletion. Detach optional catalog links and preserve version metadata without PDF content if users remove linked files. Purge trash after 30 days, AI content including mock transcripts and evaluations after 90 days at most, error logs after 30 days. Purge downstream copies and apply deletion manifests before opening restored backups. Retain only anonymized audit events. Batch removal follows parent relationships and explicit batch links for all independently seeded roots.

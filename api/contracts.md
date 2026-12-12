@@ -1,0 +1,31 @@
+# REST v1 proposal
+
+Base /api/v1. JSON camelCase, UUID identifiers, ISO dates and offsets, decimal money with ISO currency. Use dictionary business fields mapped to camelCase. Server sets ownership, computed values, states of verification and audit fields. Reject unknown keys. All endpoints require a verified session except registration, verification, recovery, login, challenges, OAuth, public content and liveness. CSRF on mutations. Return 201 and Location for create, 200 for reads and edits, 204 for deletes, 202 and operationId for queued jobs. Errors use problem+json with status, code, fieldErrors and traceId. Use 400 invalid, 401 expired, 403 denied, 404 missing or foreign, 409 duplicate, 412 stale If-Match, 413 oversized, 415 unsupported, 429 quota with Retry-After, 503 unavailable.
+
+CRUD means GET and POST collection, GET PATCH DELETE /{id}. Lists accept q, status, sort, cursor, limit 1–100 and return items,nextCursor. Use opaque cursor with id tie-breaker. Require Idempotency-Key for imports, submissions and external side effects. Same key and body replays receipt, changed payload returns 409. PATCH accepts only editable changed fields with ETag preconditions.
+
+| Family | Routes and inputs | Result |
+|---|---|---|
+| auth | GET /csrf, POST /auth/register and /auth/login (email,password,remember), /auth/verify (token), /auth/forgot (email), /auth/reset (token,password), /auth/logout | CSRF token, generic acknowledgement or session/challenge |
+| identity | GET /auth/oauth/{provider} and /callback with state and code, POST /auth/totp/enroll, /confirm, /challenge (challengeId,code), GET /sessions, DELETE /sessions/{id} | redirect, one-time enrollment, redacted devices |
+| member | GET PATCH /me and /preferences, PUT /goals/{week}, POST /me/password, /me/export, /demo, DELETE /demo and /me | profile, target, private export or removal |
+| pipeline | CRUD /applications, GET /applications/{id}/history, CRUD /applications/{id}/notes, GET /trash, POST /trash/{id}/restore | companyName, jobTitle, status required. Confirm similar titles separately. Hard-conflict duplicate company reference |
+| files | POST /applications/import multipart CSV with dryRun, GET /applications/export?format=csv or pdf | row errors, import receipt or escaped attachment |
+| calendar | CRUD /applications/{id}/rounds, GET /interviews?from&to, GET /rounds/{id}/ics, POST /rounds/{id}/calendar | ordered schedule, ICS or approved sync |
+| documents | CRUD /resumes, POST /resumes/{id}/versions multipart PDF or JSON builder, GET /versions/{id}/file, POST /versions/{id}/analysis with applicationId | private stream, alignment and missing skills |
+| jobs | GET /jobs and /jobs/{id}, GET /recommendations, GET /bookmarks, PUT DELETE /bookmarks/{id}, POST /jobs/{id}/reports | matched listings, reason receipt |
+| practice | GET /questions?category&role, POST /attempts, POST /attempts/{id}/answers and /finish, POST /mocks, POST /mocks/{id}/turns | omit solutions until submission, return points and feedback |
+| compensation | CRUD /offers, POST /offers/compare (ids,weights), POST /salary (base,deductions,currency) | breakdown and estimate |
+| insights | GET /dashboard, /analytics?from&to, /activity, /search?q | scoped aggregates with nullable rates |
+| delivery | GET /notifications, PATCH /notifications/{id}, PUT /preferences/notifications, POST /approvals, POST /messages with approvalId | read state, delivery receipt |
+| AI | CRUD /conversations, POST /conversations/{id}/messages (task,text,consentId,resourceIds), GET /operations/{id}, DELETE /conversations | asynchronous result or disclosed fallback |
+| operations | GET /health/live, internal GET /health/ready, authenticated POST /internal/tick | minimal health or claimed count |
+| admin | GET /admin/users, PATCH /admin/users/{id}/state, CRUD /admin/jobs, /admin/questions, /admin/tests, /admin/announcements, GET PATCH /admin/reports/{id}, GET /admin/reports, /admin/logs, /admin/usage, GET PUT /admin/quotas | privileged metadata only, audit every change |
+
+Example creation body {"companyName":"Cedar Kite Labs","jobTitle":"Backend Associate","status":"Applied","submittedAt":"2026-12-09T09:00:00+05:30"}. Response adds id, version and timestamps. An edit {"status":"Interview"} records one milestone regardless of subsequent rounds.
+
+## Implemented development subset
+
+The routes above are the target. The current client uses GET /api/v1/csrf before writes. Send the returned token using headerName and retain the session cookie. POST /api/v1/auth/register accepts name, email and password as JSON and returns 201. Login is POST form-urlencoded email and password to /api/v1/auth/login. Logout is POST /api/v1/auth/logout. Both return 204 on success. GET and PUT /api/v1/me read and replace onboarding fields name, skills, preferredRole, weeklyGoal, timezone and currency.
+
+GET /api/v1/applications accepts q, offset, limit and trash. POST accepts companyName, jobTitle, status, reference, submittedOn (ISO date required except Saved), location and notes. Use confirmDuplicate=true for an intentional similar title. GET and DELETE /api/v1/applications/{id} retrieve or recycle a record. PUT there replaces the body and requires the integer revision as If-Match. GET /api/v1/applications/{id}/history returns ordered status events. POST /api/v1/trash/{id}/restore requires deletion less than 30 days ago. Permanent cleanup is pending. GET /health/live checks process liveness.
