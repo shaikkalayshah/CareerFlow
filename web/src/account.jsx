@@ -2,6 +2,8 @@ import React,{useState,useEffect} from 'react'
 import {createRoot} from 'react-dom/client'
 import '@fontsource-variable/inter'
 import './account.css'
+import Profile from './Profile'
+import Privacy,{Alerts,Tour} from './Privacy'
 import Security,{CodeField,Providers} from './Security'
 
 const statuses='Saved|Applied|Under Review|Shortlisted|Assessment|Interview|HR Discussion|Offer Received|Offer Accepted|Joined|Rejected|Withdrawn|On Hold|Offer Declined|No Response'.split('|')
@@ -24,6 +26,7 @@ function Field({name,label,value,type='text',required=true,...props}){
  return <label>{label}<input name={name} defaultValue={value??''} type={type} required={required} {...props}/></label>
 }
 function Workspace(){
+ const [alerts,notify]=useState([]),[tour,showTour]=useState(false)
  const [providers,setProviders]=useState([])
  const [sessions,devices]=useState([]),[notice,message]=useState('')
  const change=(next,text='')=>{set(next);warn('');message(text)}
@@ -33,16 +36,43 @@ function Workspace(){
   const data=await api('/applications?limit=20&offset='+n+'&trash='+deleted+'&q='+encodeURIComponent(q))
   list(data);bin(deleted);page(n);search(q);set('workspace')
  }
+ useEffect(()=>{
+  if(!me)return
+  const refresh=()=>api('/me/alerts').then(notify).catch(()=>{})
+  window.addEventListener('focus',refresh)
+  return ()=>window.removeEventListener('focus',refresh)
+ },[me])
+ const review=()=>run(async()=>{devices(await api('/sessions'));change('sessions')})
+ async function samples(remove){
+  if(remove&&!confirm('Remove every sample application, including edited and recycled samples? Your own applications will stay.'))return
+  await api('/me/samples',remove?'DELETE':'POST')
+  await load()
+  message(remove?'Samples removed.':'Sample applications are available.')
+ }
+ async function saveProfile(values,includeSamples){
+  const fresh=!me.onboarded
+  const saved=await api('/me','PUT',values)
+  let summary='Profile saved.'
+  if(includeSamples){
+   try{await api('/me/samples','POST')}
+   catch{summary='Profile saved. Could not add samples. Try again in Workspace guide.'}
+  }
+  user(saved);await load();showTour(fresh)
+  message(summary)
+ }
+ useEffect(()=>{document.documentElement.dataset.theme=me?.theme||'system'},[me])
  async function resume(){
   const profile=await api('/me');user(profile)
+  notify(await api('/me/alerts'))
   if(profile.onboarded)await load()
   else set('profile')
  }
  useEffect(()=>{
   api('/auth/providers').then(setProviders).catch(()=>setProviders([]))
   const hash=location.hash
-  if(hash)history.replaceState(null,'',location.pathname)
+  if(hash)window.history.replaceState(null,'',location.pathname)
   if(hash==='#challenge'){change('challenge');return}
+  if(hash==='#deleted')message('Your CareerFlow account has been deleted.')
   if(hash==='#linked')message('Provider connected. Sign in to continue.')
   if(hash==='#provider-error')warn('Provider sign-in failed. Sign in with your password to check your linked accounts.')
   resume().catch(()=>set('login'))
@@ -65,7 +95,6 @@ function Workspace(){
     await resume();return
    }
    if(mode==='challenge'){await api('/sessions/challenge','POST',data);await resume();return}
-   if(mode==='profile'){await api('/me','PUT',{...data,weeklyGoal:Number(data.weeklyGoal)});await resume();return}
    if(mode==='edit'){
     data.submittedOn=data.submittedOn||null
     await api('/applications'+(record.id?'/'+record.id:''),record.id?'PUT':'POST',data,record.revision)
@@ -73,7 +102,7 @@ function Workspace(){
    }
   })
  }
- return <main><header><b>CareerFlow</b>{me&&<button onClick={()=>run(async()=>{await api('/auth/logout','POST');location.reload()})}>Sign out</button>}</header>
+ return <main><header><b>CareerFlow</b>{me?.photo&&<img className="avatar" src={me.photo} alt="Your profile"/>}{me&&<button onClick={()=>run(async()=>{await api('/auth/logout','POST');location.reload()})}>Sign out</button>}</header>
  <p>Development workspace · Use test data only</p>
  {notice&&<p role="status">{notice}</p>}
  {error&&<p role="alert">{error}</p>}
@@ -88,22 +117,26 @@ function Workspace(){
  {['login','register','resend','forgot'].includes(mode)&&<Field name="email" type="email" label="Email" autoComplete="email"/>}
  {['reset','verify'].includes(mode)&&<><p>Paste the code from the latest test message. It expires in {mode==='reset'?'15 minutes':'24 hours'}.</p><Field name="token" label="One-time code" autoComplete="one-time-code" spellCheck="false"/></>}
  {['login','register','reset'].includes(mode)&&<Field name="password" type="password" label={mode==='login'?'Password':'Password (12–72 characters, up to 72 bytes)'} autoComplete={mode==='login'?'current-password':'new-password'} minLength={12} maxLength={72}/>}
+ {mode==='login'&&<label className="check"><input type="checkbox" name="remember" value="true"/>Remember me on this device for up to 7 days</label>}
  <button>{{login:'Sign in',register:'Create account',verify:'Verify code',resend:'Request code',forgot:'Request reset code',reset:'Reset password'}[mode]}</button>
  <nav>{mode==='login'?<><button type="button" onClick={()=>change('register')}>Register</button><button type="button" onClick={()=>change('forgot')}>Forgot password?</button><button type="button" onClick={()=>change('verify')}>Verify email</button></>:<button type="button" onClick={()=>change('login')}>Back to sign in</button>}
  {mode==='verify'&&<button type="button" onClick={()=>change('resend')}>Resend code</button>}
  {mode==='reset'&&<button type="button" onClick={()=>change('forgot')}>Request another code</button>}
  {mode==='forgot'&&<button type="button" onClick={()=>change('reset')}>I have a code</button>}</nav></form>}
  {mode==='sessions'&&<><h1>Active sessions</h1><button onClick={()=>change('workspace')}>Back to applications</button>
- {sessions.map(s=><section key={s.id}><h2>{s.currentSession?'This session':'Other session'}</h2><p>Started {new Date(s.startedAt).toLocaleString()}</p><p>Expires {new Date(s.expiresAt).toLocaleString()}</p>
+ {sessions.map(s=><section key={s.id}><h2>{s.currentSession?'This session':'Other session'}</h2><p>{s.remembered?'Remembered browser · ':''}Started {new Date(s.startedAt).toLocaleString(undefined,{timeZone:me.timezone})}</p><p>Expires {new Date(s.expiresAt).toLocaleString(undefined,{timeZone:me.timezone})}</p>
  {!s.currentSession&&<button onClick={()=>run(async()=>{if(!confirm('Sign out this session?'))return;await api('/sessions/'+s.id,'DELETE');devices(await api('/sessions'))})}>Sign out this session</button>}</section>)}</>}
- {mode==='profile'&&<form onSubmit={submit}><h1>Set up your profile</h1>
- <Field name="name" label="Name" value={me.name}/><Field name="skills" label="Skills" value={me.skills}/><Field name="preferredRole" label="Preferred role" value={me.preferredRole}/>
- <Field name="weeklyGoal" label="Weekly application goal" value={me.weeklyGoal} type="number" min={1}/><Field name="timezone" label="Time zone" value={me.timezone}/><Field name="currency" label="Currency" value={me.currency} pattern="INR|USD|EUR|GBP"/><button>Save profile</button></form>}
+ {mode==='profile'&&<Profile me={me} save={saveProfile} back={()=>change('workspace')}/>}
+ {mode==='privacy'&&<Privacy api={api} back={()=>change('workspace')}/>}
  {mode==='workspace'&&<><h1>{trash?'Recycle bin':'Welcome, '+me.name}</h1><p>{me.preferredRole} · Weekly target {me.weeklyGoal}</p>
- <nav><button onClick={()=>{edit({});history([]);set('edit')}}>Add application</button><button onClick={()=>set('profile')}>Profile</button><button onClick={()=>change('security')}>Security</button><button onClick={()=>run(async()=>{devices(await api('/sessions'));change('sessions')})}>Sessions</button><button onClick={()=>run(()=>load('',!trash))}>{trash?'Applications':'Recycle bin'}</button></nav>
+ <nav><button onClick={()=>{edit({});history([]);set('edit')}}>Add application</button><button onClick={()=>set('profile')}>Profile</button><button onClick={()=>change('security')}>Security</button><button onClick={review}>Sessions</button><button onClick={()=>change('privacy')}>Privacy</button><button onClick={()=>run(()=>load('',!trash))}>{trash?'Applications':'Recycle bin'}</button></nav>
+ <Alerts alerts={alerts} timezone={me.timezone} review={review} dismiss={id=>run(async()=>{await api('/me/alerts/'+id+'/read','POST');notify(await api('/me/alerts'))})}/>
+ {tour&&<Tour finish={()=>showTour(false)}/>}
+ <details><summary>Workspace guide and sample data</summary><p>Sample records are fictional. Removing them also deletes any edits you made to those examples.</p>
+ <nav><button onClick={()=>showTour(true)}>Start tour</button><button onClick={()=>run(()=>samples(false))}>Add samples</button><button className="secondary" onClick={()=>run(()=>samples(true))}>Remove samples</button></nav></details>
  <form onSubmit={e=>{e.preventDefault();run(()=>load(e.target.query.value,trash))}}><Field name="query" label="Company or role" required={false} value={query}/><button>Search</button></form>
  {!rows.length&&<p>No results on this page.</p>}
- {rows.map(r=><section key={r.id}><h2>{r.jobTitle} · {r.companyName}</h2><p>{r.status} · {r.submittedOn||'Unsubmitted'}</p>
+ {rows.map(r=><section key={r.id}><h2>{r.sample&&<span className="eyebrow">Sample · </span>}{r.jobTitle} · {r.companyName}</h2><p>{r.status} · {r.submittedOn||'Unsubmitted'}</p>
  {trash?<button onClick={()=>run(async()=>{await api('/trash/'+r.id+'/restore','POST');await load()})}>Restore</button>:<nav><button onClick={()=>run(async()=>{history(await api('/applications/'+r.id+'/history'));edit(r);set('edit')})}>Edit & view timeline</button><button onClick={()=>run(async()=>{if(confirm('Move this record to the recycle bin?')){await api('/applications/'+r.id,'DELETE');await load()}})}>Delete</button></nav>}</section>)}
  <nav>{offset>0&&<button onClick={()=>run(()=>load(query,trash,offset-20))}>Previous</button>}{rows.length===20&&<button onClick={()=>run(()=>load(query,trash,offset+20))}>Next</button>}</nav></>}
  {mode==='edit'&&<form onSubmit={submit}><h1>Application</h1>

@@ -62,3 +62,20 @@ Password login returns 204 on complete authentication or 202 for a pending secon
 | GET /oauth2/authorization/{provider} | Browser redirect | Provider consent screen |
 
 Provider callbacks use /login/oauth2/code/{provider}. See docs/sign-in.md for scope and setup. V4 adds factors, recovery_codes, oauth_accounts and sessions.pending. Pending logins are hidden from the active session list and are revoked by a password reset.
+
+### Profile and privacy update (V5)
+
+GET /api/v1/me includes the read-only email and onboarded flag. PUT /api/v1/me replaces editable profile fields. Along with name, skills, preferredRole, weeklyGoal, timezone and currency, the client sends theme (system, light or dark), phone, location, education, qualifications, experience, preferredLocations, expectedSalary, employmentStatus, github, linkedin, portfolio and photo. The photo is a PNG data URI or null. The salary is a nonnegative annual amount. Omitted optional fields are cleared.
+
+Password login accepts an optional form field remember=true. A completed remembered session receives a seven-day persistent cookie. Active session rows expose the remembered flag. A session cookie and a CSRF token are required for each mutation below.
+
+| Route | Input | Result |
+|---|---|---|
+| GET /api/v1/me/alerts | None | Up to 20 unread browser alerts with ID and creation time |
+| POST /api/v1/me/alerts/{id}/read | None | 204 or 404 for missing or foreign alerts |
+| POST /api/v1/me/samples | None | 204, creates examples only if none exist |
+| DELETE /api/v1/me/samples | None | 204, removes only the caller's sample records |
+| POST /api/v1/security/export | password, code if enrolled | Private JSON attachment with no-store cache policy |
+| POST /api/v1/security/delete | password, code if enrolled, confirmation equal to DELETE | 204, permanent deletion and session invalidation |
+
+The current export is synchronous. Large-account streaming, asynchronous jobs, deletion across external storage and backup reconciliation remain release work.

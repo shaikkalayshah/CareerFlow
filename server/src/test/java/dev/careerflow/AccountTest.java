@@ -19,6 +19,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class AccountTest {
  @Autowired MockMvc http;
+ @Autowired LoginThrottle throttle;
+ @org.junit.jupiter.api.BeforeEach
+ void isolateRateWindows(){
+  // MockMvc shares the same client address across independent tests.
+  ((java.util.Map<?,?>)org.springframework.test.util.ReflectionTestUtils.getField(throttle,"windows")).clear();
+ }
  @org.springframework.test.context.bean.override.mockito.MockitoBean AccountMail mail;
  @Autowired org.springframework.jdbc.core.JdbcTemplate db;
  String token(String email,String purpose){
@@ -157,10 +163,18 @@ class AccountTest {
   String first=FactorService.totp(secret,step);
   var confirmation=securePost(signed,"security/confirm","code",first,200);
   String backup=json.readTree(confirmation.getResponse().getContentAsString()).get(0).asText();
-  var pending=login(email,password,202);
+  var pending=(MockHttpSession)http.perform(post("/api/v1/auth/login").with(csrf()).param("email",email)
+    .param("password",password).param("remember","true")).andExpect(status().isAccepted())
+    .andExpect(cookie().doesNotExist("JSESSIONID")).andExpect(cookie().doesNotExist("CF_DEVICE"))
+    .andReturn().getRequest().getSession(false);
   http.perform(get("/api/v1/me").session(pending)).andExpect(status().isUnauthorized());
   securePost(pending,"sessions/challenge","code",first,401);
-  securePost(pending,"sessions/challenge","code",FactorService.totp(secret,step+1),204);
+  var complete=securePost(pending,"sessions/challenge","code",FactorService.totp(secret,step+1),204);
+  org.junit.jupiter.api.Assertions.assertEquals(604800,complete.getResponse().getCookie("JSESSIONID").getMaxAge());
+  securePost(pending,"security/export","password",password,401);
+  var proof=java.util.Map.of("password",password,"code",json.readTree(confirmation.getResponse().getContentAsString()).get(1).asText());
+  http.perform(post("/api/v1/security/export").with(csrf()).session(pending).contentType("application/json")
+    .content(json.writeValueAsString(proof))).andExpect(status().isOk()).andExpect(jsonPath("$.twoFactor[0].secret").doesNotExist());
   http.perform(get("/api/v1/me").session(pending)).andExpect(status().isOk());
   securePost(login(email,password,202),"sessions/challenge","code",backup,204);
   securePost(login(email,password,202),"sessions/challenge","code",backup,401);
@@ -212,5 +226,84 @@ class AccountTest {
   var rejected=new org.springframework.mock.web.MockHttpServletResponse();
   social.success(new org.springframework.mock.web.MockHttpServletRequest(),rejected,identity);
   org.junit.jupiter.api.Assertions.assertEquals("/#provider-error",rejected.getRedirectedUrl());
+ }
+
+ private static final String EXAMPLE_PASSWORD="example-pilot-2026";
+ private MockHttpSession member(String email) throws Exception {
+  send("register",json.writeValueAsString(java.util.Map.of("email",email,"password",EXAMPLE_PASSWORD,"name","Sky")),201);
+  verify(email);
+  return login(email,EXAMPLE_PASSWORD,204);
+ }
+
+ @Test void profileUpdatesAndValidation() throws Exception {
+  var session=member("profile@example.test");
+  String input="""
+   {"name":"Sky","skills":"Java, React","preferredRole":"Developer","weeklyGoal":7,
+   "timezone":"Asia/Kolkata","currency":"INR","theme":"dark","phone":"+91 0000000000",
+   "expectedSalary":620000,"github":"https://github.com/example","preferredLocations":"Hyderabad",
+   "education":"Computer Science","experience":"Internship","employmentStatus":"Student"}
+   """;
+  http.perform(put("/api/v1/me").with(csrf()).session(session).contentType("application/json").content(input))
+    .andExpect(status().isOk()).andExpect(jsonPath("$.theme").value("dark"));
+  http.perform(get("/api/v1/me").session(session)).andExpect(jsonPath("$.expectedSalary").value(620000))
+    .andExpect(jsonPath("$.preferredLocations").value("Hyderabad"));
+  for(String bad:java.util.List.of(input.replace("github.com","github.com.example.org"),input.replace("620000","-1"),
+    input.replace("dark","invalid"),input.replace("Asia/Kolkata","invalid"),input.replace("\"phone\"","\"photo\""))){
+   http.perform(put("/api/v1/me").with(csrf()).session(session).contentType("application/json").content(bad))
+    .andExpect(status().isBadRequest());
+  }
+ }
+
+ @Test void boundedPrivatePhoto() throws Exception {
+  var pixels=new java.awt.image.BufferedImage(32,32,java.awt.image.BufferedImage.TYPE_INT_RGB);
+  var out=new java.io.ByteArrayOutputStream();
+  javax.imageio.ImageIO.write(pixels,"png",out);
+  String data="data:image/png;base64,"+java.util.Base64.getEncoder().encodeToString(out.toByteArray());
+  org.junit.jupiter.api.Assertions.assertTrue(ProfileController.photo(data).startsWith("data:image/png;base64,"));
+  org.junit.jupiter.api.Assertions.assertThrows(org.springframework.web.server.ResponseStatusException.class,
+    ()->ProfileController.photo("data:image/png;base64,YWJj"));
+ }
+
+ @Test void deviceWarningsAndRememberedSessions() throws Exception {
+  String email="device@example.test";
+  var original=member(email);
+  var second=http.perform(post("/api/v1/auth/login").with(csrf()).param("email",email).param("password",EXAMPLE_PASSWORD).param("remember","true"))
+    .andExpect(status().isNoContent()).andExpect(cookie().maxAge("JSESSIONID",604800))
+    .andExpect(cookie().httpOnly("JSESSIONID",true)).andExpect(cookie().secure("JSESSIONID",true)).andReturn();
+  var device=second.getResponse().getCookie("CF_DEVICE");
+  http.perform(post("/api/v1/auth/login").with(csrf()).cookie(device).param("email",email).param("password",EXAMPLE_PASSWORD))
+    .andExpect(status().isNoContent()).andExpect(cookie().doesNotExist("JSESSIONID"));
+  var list=http.perform(get("/api/v1/me/alerts").session(original)).andExpect(jsonPath("$.length()").value(1)).andReturn();
+  var id=json.readTree(list.getResponse().getContentAsString()).get(0).get("id").asText();
+  String path="/api/v1/me/alerts/"+id+"/read";
+  var other=member("otherdevice@example.test");
+  http.perform(post(path).with(csrf()).session(other)).andExpect(status().isNotFound());
+  http.perform(post(path).with(csrf()).session(original)).andExpect(status().isNoContent());
+  http.perform(get("/api/v1/me/alerts").session(original)).andExpect(jsonPath("$.length()").value(0));
+ }
+
+ @Test void exportAndEraseOnlyOwnAccount() throws Exception {
+  String email="deletion@example.test";
+  var owner=member(email);
+  var second=login(email,EXAMPLE_PASSWORD,204);
+  var other=member("unrelated@example.test");
+  for(var session:java.util.List.of(owner,owner,other))
+   http.perform(post("/api/v1/me/samples").with(csrf()).session(session)).andExpect(status().isNoContent());
+  http.perform(delete("/api/v1/me/samples").with(csrf()).session(other)).andExpect(status().isNoContent());
+  http.perform(get("/api/v1/applications").session(other)).andExpect(jsonPath("$.length()").value(0));
+  securePost(owner,"security/export","password","bad",401);
+  var result=securePost(owner,"security/export","password",EXAMPLE_PASSWORD,200);
+  var body=result.getResponse().getContentAsString();
+  for(String forbidden:java.util.List.of("unrelated@example.test","password_hash","digest","fingerprint",EXAMPLE_PASSWORD))
+   org.junit.jupiter.api.Assertions.assertFalse(body.contains(forbidden));
+  org.junit.jupiter.api.Assertions.assertEquals(3,json.readTree(body).get("applications").size());
+  securePost(owner,"security/delete","password",EXAMPLE_PASSWORD,400);
+  var id=db.queryForObject("select id from users where email=?",java.util.UUID.class,email);
+  http.perform(post("/api/v1/security/delete").with(csrf()).session(owner).contentType("application/json")
+   .content(json.writeValueAsString(java.util.Map.of("password",EXAMPLE_PASSWORD,"confirmation","DELETE")))).andExpect(status().isNoContent());
+  for(String table:java.util.List.of("profiles","sessions","applications","application_history","login_alerts","login_devices"))
+   org.junit.jupiter.api.Assertions.assertEquals(0,db.queryForObject("select count(*) from "+table+" where user_id=?",Integer.class,id));
+  http.perform(get("/api/v1/me").session(second)).andExpect(status().isUnauthorized());
+  http.perform(get("/api/v1/me").session(other)).andExpect(status().isOk());
  }
 }

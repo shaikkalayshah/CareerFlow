@@ -16,7 +16,7 @@ jobs:
           java-version: 21
       - run: npm ci && node --test src/model.test.mjs && npm run build
         working-directory: demo
-      - run: npm ci && npm run build
+      - run: npm ci && npm test && npm run build
         working-directory: web
       - run: cp -R web/dist server/src/main/resources/static
       - run: mvn -B verify

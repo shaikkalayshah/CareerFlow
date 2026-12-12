@@ -53,6 +53,8 @@ Run `mvn package` after copying the frontend to build the executable jar.
 
 ## Account security
 
+[Manage your profile, onboarding, themes, browser alerts and personal data](docs/profile-and-privacy.md). The signed-in client supports optional remembered sessions, downloadable account data and confirmed account deletion. Run `npm test` in `web/` for the component suite.
+
 [Set up authenticator codes, recovery codes and linked Google, GitHub or LinkedIn sign-in](docs/sign-in.md). Provider credentials and the authenticator encryption key are optional for local password-only development. Real provider sign-in has not been tested.
 
 ## Evidence and boundaries

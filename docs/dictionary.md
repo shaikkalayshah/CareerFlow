@@ -82,3 +82,14 @@ Add unique (owner,id) on every owned parent. All private FK joins include owner.
 Index all FKs, active applications by (owner,status,submitted_at,id), normalized title and company for search, history by (application,occurred_at), rounds by (owner,starts_at), listings by (state,expires_at), due queue by (state,due_at), session expiry and every purge timestamp. Use a separate migration role. Transactions combine application mutation, history, reminder changes and outbox. Lock version numbers and quota counters atomically. The AI usage ledger is authoritative for AI, other counters track non-AI and global limits.
 
 Cascade private children on hard deletion. Detach optional catalog links and preserve version metadata without PDF content if users remove linked files. Purge trash after 30 days, AI content including mock transcripts and evaluations after 90 days at most, error logs after 30 days. Purge downstream copies and apply deletion manifests before opening restored backups. Retain only anonymized audit events. Batch removal follows parent relationships and explicit batch links for all independently seeded roots.
+
+## Physical migration V5
+
+The signed-in pilot stores education, qualifications and experience as bounded text in profiles. Skills, target roles and preferred locations are comma-separated strings. Contact fields, validated social URLs, a private PNG photo, display theme and optional annual salary live on the same profile. Sessions gain a remembered flag. Applications gain a sample flag.
+
+| Table | Key | Data | Lifetime |
+|---|---|---|---|
+| login_devices | user_id and fingerprint | SHA-256 digest of account ID and random browser marker, last_seen | Recognized for 30 days after last use. Stale markers pruned at an unfamiliar sign-in |
+| login_alerts | id | user_id, created_at, nullable read_at | Until account deletion |
+
+Both tables reference users with cascading deletion. The index on login_alerts covers owner and creation time. Browser markers and password material are excluded from the personal export.

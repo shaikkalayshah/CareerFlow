@@ -24,7 +24,8 @@ import static dev.careerflow.AccountAccess.digest;
 class LoginSessions {
  private final JdbcTemplate db;
  private final FactorService factors;
- LoginSessions(JdbcTemplate db,FactorService factors){this.db=db;this.factors=factors;}
+ private final BrowserSessions browser;
+ LoginSessions(JdbcTemplate db,FactorService factors,BrowserSessions browser){this.browser=browser;this.db=db;this.factors=factors;}
 
  @Transactional
  public void login(HttpServletRequest req,HttpServletResponse res,Authentication auth){
@@ -48,10 +49,11 @@ class LoginSessions {
   clear(req);
   UUID id=db.queryForObject("select id from users where email=? and account_state='ACTIVE' for update",UUID.class,email);
   boolean pending=factors.enabled(id);
+  boolean remember="POST".equals(req.getMethod())&&"true".equals(req.getParameter("remember"));
   var now=OffsetDateTime.now(ZoneOffset.UTC);
-  db.update("insert into sessions(id,user_id,digest,started_at,expires_at,pending) values(?,?,?,?,?,?)",
-    UUID.randomUUID(),id,digest(req.getSession().getId()),now,pending?now.plusMinutes(5):now.plusDays(7),pending);
-  if(!pending)establish(req,res,email);
+  db.update("insert into sessions(id,user_id,digest,started_at,expires_at,pending,remembered) values(?,?,?,?,?,?,?)",
+    UUID.randomUUID(),id,digest(req.getSession().getId()),now,pending?now.plusMinutes(5):now.plusDays(7),pending,remember);
+  if(!pending){establish(req,res,email);browser.complete(req,res,id,remember);}
   res.setStatus(pending?202:204);
   return pending;
  }
@@ -63,7 +65,7 @@ class LoginSessions {
   if(session==null)throw FactorService.invalid();
   String old=digest(session.getId());
   var users=db.queryForList("""
-   select u.id,u.email from users u join sessions s on s.user_id=u.id
+   select u.id,u.email,s.remembered from users u join sessions s on s.user_id=u.id
    where s.digest=? and s.pending=true and s.expires_at>current_timestamp and u.account_state='ACTIVE' for update
    """,old);
   if(users.isEmpty())throw FactorService.invalid();
@@ -73,10 +75,12 @@ class LoginSessions {
   if(db.update("update sessions set pending=false,digest=?,expires_at=? where digest=? and pending=true",
      digest(session.getId()),OffsetDateTime.now().plusDays(7),old)!=1)throw FactorService.invalid();
   establish(req,res,users.getFirst().get("email").toString());
+  browser.complete(req,res,id,Boolean.TRUE.equals(users.getFirst().get("remembered")));
  }
 
  void logout(HttpServletRequest req,HttpServletResponse res,Authentication auth){
   var session=req.getSession(false);
+  browser.expire(res);
   if(session!=null)db.update("delete from sessions where digest=?",digest(session.getId()));
  }
 
@@ -103,7 +107,7 @@ class LoginSessions {
  @GetMapping
  List<Map<String,Object>> list(Authentication auth,HttpSession session){
   return db.queryForList("""
-   select id,started_at as "startedAt",expires_at as "expiresAt",digest=? as "currentSession"
+   select id,remembered,started_at as "startedAt",expires_at as "expiresAt",digest=? as "currentSession"
    from sessions where pending=false and user_id=(select id from users where email=?) and expires_at>current_timestamp
    order by started_at desc
    """,digest(session.getId()),auth.getName());

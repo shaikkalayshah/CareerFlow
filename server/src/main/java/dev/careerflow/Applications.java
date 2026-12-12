@@ -32,7 +32,7 @@ class Applications {
   db.update("insert into application_history(user_id,application_id,revision,status,event) select user_id,id,revision,status,? from applications where user_id=? and id=?",event,user,id);
  }
  private static final String SELECT="""
-  select id,company as "companyName",title as "jobTitle",status,reference_code as "reference",
+  select id,sample,company as "companyName",title as "jobTitle",status,reference_code as "reference",
   submitted_on as "submittedOn",location,notes,revision from applications where user_id=?
   """;
  @GetMapping("/applications")

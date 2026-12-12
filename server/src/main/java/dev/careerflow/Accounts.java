@@ -23,9 +23,6 @@ class Accounts {
  Accounts(JdbcTemplate db, BCryptPasswordEncoder encoder, AccountAccess access){this.access=access;this.db=db;this.encoder=encoder;}
  record Signup(@NotBlank @Email @Size(max=254) String email,
    @NotBlank @Size(min=12,max=72) String password,@NotBlank @Size(max=80) String name){}
- record Profile(@NotBlank @Size(max=80) String name,@NotNull @Size(max=800) String skills,
-   @NotBlank @Size(max=120) String preferredRole,@Min(1) int weeklyGoal,
-   @NotBlank String timezone,@NotNull @Pattern(regexp="INR|USD|GBP|EUR") String currency){}
  @GetMapping("/health/live") Map<String,String> live(){return Map.of("status","UP");}
  @GetMapping("/api/v1/csrf") Map<String,String> csrf(CsrfToken token){
   return Map.of("headerName",token.getHeaderName(),"token",token.getToken());
@@ -40,15 +37,5 @@ class Accounts {
    db.update("insert into profiles(user_id,display_name) values(?,?)",id,s.name.trim());
    access.issue(s.email,"VERIFY");
   }catch(DuplicateKeyException e){throw new ResponseStatusException(HttpStatus.CONFLICT);}
- }
- @GetMapping("/api/v1/me") Map<String,Object> me(Principal p){
-  return db.queryForMap("select email, display_name as name, skills, preferred_role as \"preferredRole\", weekly_goal as \"weeklyGoal\", timezone, currency, onboarded from profiles join users on user_id=id where email=?",p.getName());
- }
- @PutMapping("/api/v1/me") @Transactional
- Map<String,Object> onboard(Principal p,@RequestBody @Valid Profile profile){
-  if(!ZoneId.getAvailableZoneIds().contains(profile.timezone))throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-  db.update("update profiles set display_name=?,skills=?,preferred_role=?,weekly_goal=?,timezone=?,currency=?,onboarded=true where user_id=(select id from users where email=?)",
-   profile.name,profile.skills,profile.preferredRole,profile.weeklyGoal,profile.timezone,profile.currency,p.getName());
-  return me(p);
  }
 }
