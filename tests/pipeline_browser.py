@@ -156,6 +156,35 @@ def exercise(page):
         layout(width)
     click("Delete Graduate v2")
     page.get_by_text("Version deleted.", exact=True).wait_for()
+    click("Find jobs")
+    click("Matching and alerts")
+    page.locator('select[name="level"]').select_option("Entry-Level")
+    page.locator('[name="alerts"]').check()
+    fill("threshold", "20")
+    click("Save job preferences")
+    page.get_by_text("Job preferences saved.", exact=True).wait_for()
+    page.get_by_label("Search jobs").fill("Lantern")
+    page.get_by_text("1 result ·", exact=False).wait_for()
+    click("Save job")
+    page.get_by_text("Job saved.", exact=True).wait_for()
+    page.get_by_role("button", name="Remove bookmark", exact=True).wait_for()
+    click("Saved jobs")
+    click("Backend Developer")
+    page.get_by_text("Preference alignment", exact=True).wait_for()
+    page.locator('select[name="category"]').select_option("Misleading details")
+    click("Submit report")
+    page.get_by_text("Report recorded for review.", exact=True).wait_for()
+    click("Track application")
+    assert page.locator('[name="companyName"]').input_value() == "Cedar Lantern"
+    assert page.locator('[name="status"]').input_value() == "Saved"
+    click("Cancel")
+    click("Remove bookmark")
+    page.get_by_text("Bookmark removed.", exact=True).wait_for()
+    click("Clear filters")
+    click("Explore")
+    page.get_by_text("Maple Current", exact=True).wait_for()
+    for width in (360, 768, 1366):
+        layout(width)
     assert not errors, errors
 
 

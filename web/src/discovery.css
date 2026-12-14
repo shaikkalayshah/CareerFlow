@@ -1,0 +1,15 @@
+.shell .job-filters,.shell .daily-jobs{margin:16px 0}
+.job-filters .filters{margin:0}
+.job-filters small{margin-top:12px}
+.job-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:16px}
+.shell .job-grid section{display:flex;flex-direction:column}
+.shell .job-grid .role{font-size:1.1rem;margin-top:10px}
+.job-grid nav{margin-top:auto;padding-top:12px}
+.source{color:var(--brand);font-size:.83rem}
+.job-detail{padding:20px}
+.job-detail nav{margin:16px 0}
+.breakdown{padding:18px;background:var(--page);border-radius:16px;margin:18px 0}
+.breakdown .spread{padding:7px 0;border-bottom:1px solid var(--stroke)}
+.breakdown small{margin-top:14px}
+.daily-jobs>.spread+.spread{margin-top:8px;border-top:1px solid var(--stroke);padding-top:10px}
+@media(max-width:590px){.job-filters .quick{grid-column:1/-1}.job-filters .filters,.job-filters .extra{grid-template-columns:minmax(0,1fr)}}
