@@ -9,6 +9,8 @@ The hosted demo uses fictional records and resets on reload. This package contai
 
 ## Signed-in application tracker
 
+See the [operations guide](docs/operations.md) for notification preferences, admin access, moderation, monitoring and capacity controls.
+
 See the [career assistant guide](docs/assistant.md) for private rules-based coaching, templates and mock interviews. External AI and automatic transcription remain disabled.
 
 See the [offer and analytics guide](docs/offers.md) for CTC and LPA entry, take-home estimates, weighted comparisons, first-response dates and conversion metrics.
