@@ -31,12 +31,12 @@ class Preparation {
   var topics=db.queryForList("""
    select q.topic,count(*) as total,count(r.question_id) as practiced,
    count(case when r.state='Ready' then 1 end) as ready
-   """+REVIEWS+" group by q.topic order by q.topic",u);
+   """+REVIEWS+" where q.archived=false group by q.topic order by q.topic",u);
   var tests=db.queryForList("""
    select t.id,t.title,count(i.position_no) as possible,
    (select max(a.earned) from test_attempts a where a.user_id=? and a.test_id=t.id) as best,
    (select count(*) from test_attempts a where a.user_id=? and a.test_id=t.id) as attempts
-   from aptitude_tests t join aptitude_items i on i.test_id=t.id group by t.id,t.title order by t.title
+   from aptitude_tests t join aptitude_items i on i.test_id=t.id where t.archived=false group by t.id,t.title order by t.title
    """,u,u);
   var result=new LinkedHashMap<String,Object>();
   long possible=sum(tests,"possible"),earned=sum(tests,"best");
@@ -60,7 +60,7 @@ class Preparation {
  Map<String,Object> questions(Principal p,@ModelAttribute Filter f,@RequestParam(defaultValue="0") int offset,
   @RequestParam(defaultValue="10") int limit){
   var args=new ArrayList<Object>();args.add(owner(p,false));
-  String from=REVIEWS+" where 1=1";
+  String from=REVIEWS+" where q.archived=false";
   if(f.category!=null&&!f.category.isBlank()){from+=" and q.category=?";args.add(f.category);}
   if(f.role!=null&&!f.role.isBlank()){
    from+=" and exists(select 1 from practice_tracks t where t.track=? and t.topic=q.topic)";args.add(f.role);
@@ -80,7 +80,7 @@ class Preparation {
  Map<String,Object> question(Principal p,@PathVariable int id){
   return db.queryForList("""
    select q.id,q.category,q.topic,q.difficulty,q.prompt,q.guidance,coalesce(r.state,'New') as state,r.response as answer
-   """+REVIEWS+" where q.id=?",owner(p,false),id).stream().findFirst().orElseThrow(Preparation::missing);
+   """+REVIEWS+" where q.archived=false and q.id=?",owner(p,false),id).stream().findFirst().orElseThrow(Preparation::missing);
  }
  record Review(@NotBlank @Size(max=5000) String answer,@NotNull @Pattern(regexp="Review|Ready") String state){}
  @PutMapping("/questions/{id}") @Transactional @ResponseStatus(HttpStatus.NO_CONTENT)
@@ -89,13 +89,14 @@ class Preparation {
   if(input.answer.indexOf(0)>=0)throw bad();
   if(db.update("update practice_reviews set response=?,state=?,updated_at=current_timestamp where user_id=? and question_id=?",
     input.answer.strip(),input.state,u,id)==0&&db.update("""
-    insert into practice_reviews(user_id,question_id,response,state) select ?,id,?,? from practice_questions where id=?
+    insert into practice_reviews(user_id,question_id,response,state) select ?,id,?,? from practice_questions where archived=false and id=?
     """,u,input.answer.strip(),input.state,id)!=1)throw missing();
  }
  @DeleteMapping("/questions/{id}") @ResponseStatus(HttpStatus.NO_CONTENT)
  void reset(Principal p,@PathVariable int id){
   db.update("delete from practice_reviews where user_id=? and question_id=?",owner(p,false),id);
  }
+ private void requireOpen(String id){if(db.queryForObject("select count(*) from aptitude_tests where id=? and archived=false",Integer.class,id)==0)throw missing();}
  record Item(int number,String prompt,List<String> choices,Integer solution,String explanation){}
  private List<Item> items(String id,boolean graded){
   var rows=db.query("select * from aptitude_items where test_id=? order by position_no",(r,n)->
@@ -106,6 +107,7 @@ class Preparation {
  }
  @GetMapping("/tests/{id}")
  List<Map<String,Object>> test(@PathVariable String id){
+  requireOpen(id);
   return items(id,false).stream().map(i->Map.<String,Object>of("number",i.number,"prompt",i.prompt,"choices",i.choices)).toList();
  }
  record Submission(@NotNull @Size(min=1,max=100) Map<String,@NotNull @Min(0) @Max(3) Integer> answers){}
@@ -126,6 +128,7 @@ class Preparation {
     throw new ResponseStatusException(HttpStatus.CONFLICT);
    return result(u,attempt);
   }
+  requireOpen(id);
   var questions=items(id,true);
   if(questions.size()!=input.answers.size())throw bad();
   int earned=0;

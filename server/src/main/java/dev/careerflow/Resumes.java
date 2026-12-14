@@ -35,7 +35,7 @@ class Resumes {
  }
  @GetMapping
  Map<String,Object> list(Principal p){
-  return Map.of("limit",limit,"items",db.queryForList(META+" order by f.created_at desc",applications.owner(p,false).id()));
+  return Map.of("limit",Operations.cap(db,"resumes",limit),"items",db.queryForList(META+" order by f.created_at desc",applications.owner(p,false).id()));
  }
  @PostMapping(consumes="multipart/form-data") @ResponseStatus(HttpStatus.CREATED) @Transactional
  Map<String,Object> upload(Principal p,@RequestParam String collection,@RequestParam String label,@RequestParam MultipartFile file)throws IOException{
@@ -54,7 +54,7 @@ class Resumes {
     (label+collection).codePoints().anyMatch(Character::isISOControl))throw fail(HttpStatus.BAD_REQUEST);
   var pdf=ResumePdf.validate(bytes);
   var owner=applications.owner(p,true).id();
-  if(db.queryForObject("select count(*) from resume_files where user_id=?",Integer.class,owner)>=limit)
+  if(db.queryForObject("select count(*) from resume_files where user_id=?",Integer.class,owner)>=Operations.cap(db,"resumes",limit))
     throw fail(HttpStatus.INSUFFICIENT_STORAGE);
   if(db.queryForObject("select count(*) from resume_files where user_id=? and label=?",Integer.class,owner,label)>0)
    throw fail(HttpStatus.CONFLICT);

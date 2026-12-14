@@ -38,7 +38,7 @@ class Assistant {
  private int left(Applications.Owner owner,String kind){
   int used=db.queryForObject("select count(*) from assistant_usage where user_id=? and local_day=? and kind=?",
     Integer.class,owner.id(),owner.today(),kind);
-  return Math.max(0,(kind.equals("text")?text:voice)-used);
+  return Math.max(0,(kind.equals("text")?Operations.cap(db,"texts",text):Operations.cap(db,"voices",voice))-used);
  }
  @GetMapping
  Map<String,Object> list(Principal p,@RequestParam(defaultValue="0") int offset){

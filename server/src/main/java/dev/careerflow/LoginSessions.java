@@ -72,7 +72,7 @@ class LoginSessions {
   UUID id=(UUID)users.getFirst().get("id");
   factors.check(id,input.code);
   req.changeSessionId();
-  if(db.update("update sessions set pending=false,digest=?,expires_at=? where digest=? and pending=true",
+  if(db.update("update sessions set pending=false,mfa_verified=true,digest=?,expires_at=? where digest=? and pending=true",
      digest(session.getId()),OffsetDateTime.now().plusDays(7),old)!=1)throw FactorService.invalid();
   establish(req,res,users.getFirst().get("email").toString());
   browser.complete(req,res,id,Boolean.TRUE.equals(users.getFirst().get("remembered")));

@@ -127,3 +127,19 @@ Acceptance includes private CRUD and comparison, stale revision handling, duplic
 assistant_usage stores one reservation per owner and UUID request key. local_day and kind (text or voice) enforce daily limits under the existing user lock. assistant_turns references that reservation by owner and request key. It holds the task, typed prompt, response, optional mock question list, creation and expiry instants and the digest for retries. A mock answer references its parent turn and question position. A unique constraint prevents submitting the same round twice. A mock expires as a unit. Clearing history removes the content and preserves daily quota counters. User deletion cascades. No audio, microphone identifiers, raw PDF copies or provider credentials are stored in these tables.
 
 Acceptance covers context consent, role and skills relevance, transparent scoring, lack of invented achievements, owner isolation, expiry, deletion, CSRF, quotas, replay conflicts and permission denial. No external model is enabled.
+
+## V14 operations
+
+Administrators reference users by primary key. Only sessions with mfa_verified set by challenge completion can exercise a grant. The singleton operational_limits stores deployment-wide ceilings. Audit events contain action codes, server-generated targets and nullable actor IDs. No request bodies are logged. Moderation flags preserve listing IDs, reviews and graded attempts.
+
+Each user owns one notification_settings row and many notices. The event_key distinguishes an occurrence by type, target and local date or interview reminder ID. A unique owner and key prevent duplicate generation. Read state and mailbox attempts belong to the occurrence. Announcements are global, with per-user notices. All times are instants except local schedule dates and hours.
+
+```mermaid
+erDiagram
+ users ||--o| administrators : grants
+ users ||--o{ sessions : authenticates
+ users |o--o{ audit_events : initiates
+ users ||--o| notification_settings : configures
+ users ||--o{ notices : receives
+ announcements |o--o{ notices : generates
+```

@@ -116,3 +116,9 @@ GET /analytics accepts optional inclusive submission dates from and to. It retur
 ### Career assistant pilot
 
 GET /api/v1/assistant returns the local processing mode, remaining daily requests, user-local date and up to 20 recent turns with offset pagination. POST /api/v1/assistant requires CSRF and a UUID Idempotency-Key. JSON includes task, prompt, optional applicationId and resumeId, optional useProfile and useMetrics flags and consent for selected records. mock and voice start three rounds. answer requires parentId and position (1–3) and a typed answer, with no additional private context. Responses return a stored turn. DELETE /api/v1/assistant clears all history without resetting usage. GET /api/v1/assistant/{id} returns a scoped turn. 409 indicates conflicting replay or an already answered round. 429 indicates that day's limit. Guidance and drafts are local. There is no sending endpoint.
+
+### Operations under /api/v1
+
+GET /notifications returns preferences, unread count, notices, mailbox availability and admin eligibility. GET /notifications?offset=20 reads another page. PUT /notifications/preferences accepts enabled, daily, weekly, email, hour, early, late and follow. POST /notifications/{id}/read marks one owner-scoped item read. Interview alerts keep the existing reminders contract.
+
+GET /admin/{section}?offset=0 returns overview or 20 rows from users, jobs, reports, questions, aptitude, announcements or logs. POST /admin/{action} accepts a target id for moderation or a typed creation payload for announce, question, test or limits. Require CSRF and an active, MFA-confirmed administrator for changes. Invalid input returns 400, denied access 403 and stale targets 409. Acceptance checks cover unauthorized access, session revocation, quota enforcement, deduplication, ownership, timezone and signed-in browser navigation.

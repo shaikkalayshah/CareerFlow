@@ -89,8 +89,10 @@ class Applications {
   UUID user=owner(p,false).id;find(user,id);
   return db.queryForList("""
    select event,status,revision,changed_at,previous_status,changed_fields
-   from application_history where user_id=? and application_id=? order by revision desc
-   """,user,id);
+   from application_history where user_id=? and application_id=?
+   union all select n.body,a.status,a.revision,n.created_at,null,null from notices n join applications a on a.id=n.application_id and a.user_id=n.user_id
+   where n.user_id=? and n.application_id=? order by changed_at desc,revision desc
+   """,user,id,user,id);
  }
  @GetMapping("/resume-versions")
  List<String> versions(Principal p){

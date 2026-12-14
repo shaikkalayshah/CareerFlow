@@ -54,6 +54,8 @@ class AccountPreferences {
   var data=new LinkedHashMap<String,Object>();
   data.put("profile",profiles.me(p));
   data.put("assistantHistory",Assistant.export(db,id));
+  data.put("notices",db.queryForList("select body,created_at,read_at,mail_state from notices where user_id=?",id));
+  data.put("notificationSettings",db.queryForList("select * from notification_settings where user_id=?",id));
   data.put("account",db.queryForMap("select account_state,created_at,verified_at from users where id=?",id));
   data.put("applications",db.queryForList("""
     select id,company,title,status,reference_code,submitted_on,location,notes,revision,modified_at,deleted_at,sample,description,required_skills,posting_url,company_website,deadline,work_mode,

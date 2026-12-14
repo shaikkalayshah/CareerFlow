@@ -17,6 +17,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Component
 class JobFeed {
+ @org.springframework.beans.factory.annotation.Autowired private ApiMetrics metrics;
  static final String LIVE="Jobicy", DEMO="Fictional";
  private final JdbcTemplate db;
  private final TransactionTemplate tx;
@@ -58,6 +59,7 @@ class JobFeed {
   try{
    var request=HttpRequest.newBuilder(URI.create("https://jobicy.com/api/jobs?count=100"))
     .timeout(Duration.ofSeconds(20)).header("Accept","application/json").GET().build();
+   metrics.feedCalls.increment();
    var response=http.send(request,HttpResponse.BodyHandlers.ofInputStream());
    try(var stream=response.body()){
     if(response.statusCode()==429){

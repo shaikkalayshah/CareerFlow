@@ -36,7 +36,7 @@ class Jobs {
     r.getString("preferred_locations"),r.getBigDecimal("expected_salary"),r.getString("currency")),
     new Preferences(r.getString("lvl"),r.getBoolean("alerts"),r.getInt("threshold")),r.getObject("dismissed_on",LocalDate.class)),owner.id());
  }
- private static final String ACTIVE="j.valid_until>current_timestamp and (j.expires_at is null or j.expires_at>current_timestamp)";
+ private static final String ACTIVE="j.hidden=false and j.valid_until>current_timestamp and (j.expires_at is null or j.expires_at>current_timestamp)";
  private static String clean(String s){return Objects.toString(s,"").strip().toLowerCase(Locale.ROOT);}
  private static ResponseStatusException bad(){return new ResponseStatusException(HttpStatus.BAD_REQUEST);}
  private static ResponseStatusException missing(){return new ResponseStatusException(HttpStatus.NOT_FOUND);}
@@ -54,8 +54,8 @@ class Jobs {
     from job_listings j left join saved_jobs s on s.job_id=j.id and s.user_id=?
     left join job_reports r on r.job_id=j.id and r.user_id=? where j.source=?
    """;
-  if(id!=null){sql+=" and j.id=?";args.add(id);}
-  else if(view.equals("saved"))sql+=" and s.user_id is not null";
+  if(id!=null){sql+=" and j.hidden=false and j.id=?";args.add(id);}
+  else if(view.equals("saved"))sql+=" and j.hidden=false and s.user_id is not null";
   else sql+=" and "+ACTIVE+(view.equals("recommended")?" and r.user_id is null":"");
   if(f.minSalary!=null){
    if(f.minSalary.signum()<0||f.minSalary.precision()>15||f.minSalary.scale()<-13)throw bad();
@@ -87,7 +87,7 @@ class Jobs {
   var rows=results(c,view,filters,null);
   var output=new LinkedHashMap<String,Object>();
   output.put("items",rows.stream().skip(offset).limit(limit).toList());output.put("total",rows.size());
-  output.put("savedCount",saved(c.id));output.put("limitSaved",cap);output.put("preferences",c.preferences);
+  output.put("savedCount",saved(c.id));output.put("limitSaved",Operations.cap(db,"bookmarks",cap));output.put("preferences",c.preferences);
   output.put("source",feed.source());output.put("feedState",feed.state);output.put("lastSync",feed.lastSync);
   return output;
  }
@@ -99,7 +99,7 @@ class Jobs {
  void save(Principal p,@PathVariable String id){
   var u=apps.owner(p,true).id();
   if(db.queryForObject("select count(*) from saved_jobs where user_id=? and job_id=?",Integer.class,u,id)>0)return;
-  if(saved(u)>=cap)throw new ResponseStatusException(HttpStatus.INSUFFICIENT_STORAGE);
+  if(saved(u)>=Operations.cap(db,"bookmarks",cap))throw new ResponseStatusException(HttpStatus.INSUFFICIENT_STORAGE);
   if(db.update("insert into saved_jobs(user_id,job_id) select ?,j.id from job_listings j where j.id=? and j.source=? and "+ACTIVE,u,id,feed.source())!=1)throw missing();
  }
  @DeleteMapping("/{id}/saved") @ResponseStatus(HttpStatus.NO_CONTENT)

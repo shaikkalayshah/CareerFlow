@@ -726,4 +726,55 @@ class AccountTest {
   assistant.expire();
   org.junit.jupiter.api.Assertions.assertEquals(0,db.queryForObject("select count(*) from assistant_turns where request_key=? or parent_id=?",Integer.class,java.util.UUID.fromString(id),java.util.UUID.fromString(id)));
  }
+ private static final String ADMIN="/api/v1/admin/",INBOX="/api/v1/notifications";
+ @Autowired Notifications notifications;
+ @Test void operationsRequireGrantAndCompletedChallenge()throws Exception{
+  String email="manager@example.test";
+  var s=member(email);var other=member("pilot-member@example.test");
+  http.perform(get(ADMIN+"users").session(other)).andExpect(status().isForbidden());
+  db.update("insert into administrators select id from users where email=?",email);
+  http.perform(get(ADMIN+"overview").session(s)).andExpect(status().isForbidden());
+  var enroll=securePost(s,"security/enroll","password",EXAMPLE_PASSWORD,200);
+  byte[] secret=new org.apache.commons.codec.binary.Base32().decode(json.readTree(enroll.getResponse().getContentAsString()).get("key").asText());
+  var confirmation=securePost(s,"security/confirm","code",FactorService.totp(secret,java.time.Instant.now().getEpochSecond()/30),200);
+  var admin=login(email,EXAMPLE_PASSWORD,202);
+  securePost(admin,"sessions/challenge","code",json.readTree(confirmation.getResponse().getContentAsString()).get(0).asText(),204);
+  for(String tab:java.util.List.of("overview","users","jobs","reports","questions","aptitude","announcements","logs"))
+   http.perform(get(ADMIN+tab).session(admin)).andExpect(status().isOk());
+  http.perform(get(ADMIN+"applications").session(admin)).andExpect(status().isNotFound());
+  var target=db.queryForObject("select id from users where email='pilot-member@example.test'",java.util.UUID.class).toString();
+  securePost(other,"admin/suspend","id",target,403);
+  securePost(admin,"admin/suspend","id",target,204);
+  http.perform(get("/api/v1/me").session(other)).andExpect(status().isUnauthorized());
+  securePost(admin,"admin/activate","id",target,204);
+  var reactivated=login("pilot-member@example.test",EXAMPLE_PASSWORD,204);
+  securePost(admin,"admin/announce","body","Test announcement",204);
+  db.update("delete from announcements where body='Test announcement'");
+  try{
+   http.perform(post(ADMIN+"limits").session(admin).with(csrf()).contentType("application/json").content("""
+    {"texts":0,"voices":3,"emails":10,"resumes":20,"bookmarks":500}
+    """)).andExpect(status().isNoContent());
+   coach(reactivated,key(),"{\"task\":\"ask\",\"prompt\":\"Java\"}").andExpect(status().isTooManyRequests());
+  }finally{db.update("update operational_limits set texts=20");}
+ }
+ @Test void notificationSchedulesIsolationAndPreview()throws Exception{
+  var s=member("alerts9@example.test");var other=member("noalerts9@example.test");
+  var u=db.queryForObject("select id from users where email='alerts9@example.test'",java.util.UUID.class);
+  var sunday=java.time.Instant.parse("2030-01-06T03:30:00Z");
+  application(s,"{\"companyName\":\"North\",\"jobTitle\":\"Intern\",\"status\":\"Saved\",\"deadline\":\"2030-01-09\"}");
+  String settings="""
+   {"enabled":true,"daily":true,"weekly":true,"email":true,"hour":9,"early":3,"late":1,"follow":7}
+   """;
+  http.perform(put(INBOX+"/preferences").session(s).with(csrf()).contentType("application/json").content(settings)).andExpect(status().isNoContent());
+  notifications.generate(u,sunday.minusSeconds(1));
+  http.perform(get(INBOX).session(s)).andExpect(jsonPath("$.unread").value(0));
+  notifications.generate(u,sunday);notifications.generate(u,sunday);
+  var result=http.perform(get(INBOX).session(s)).andExpect(jsonPath("$.unread").value(3)).andReturn();
+  var id=java.util.UUID.fromString(json.readTree(result.getResponse().getContentAsString()).at("/items/0/id").asText());
+  notifications.deliver(u,id);notifications.deliver(u,id);
+  org.mockito.Mockito.verify(mail).preview(org.mockito.ArgumentMatchers.eq(id),org.mockito.ArgumentMatchers.anyString());
+  http.perform(post(INBOX+"/"+id+"/read").session(other).with(csrf())).andExpect(status().isNotFound());
+  http.perform(post(INBOX+"/"+id+"/read").session(s).with(csrf())).andExpect(status().isNoContent());
+  http.perform(get(INBOX).session(s)).andExpect(jsonPath("$.unread").value(2));
+ }
 }
