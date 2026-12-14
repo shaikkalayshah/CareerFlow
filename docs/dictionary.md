@@ -103,3 +103,9 @@ Each application owns many interviews through (user_id, application_id). Each in
 A user owns resume_versions keyed by user_id and label. Each label can own one resume_files row through a composite foreign key. Applications retain their existing owner and label reference. Files have a UUID key, collection name, immutable integer version within that owner's collection, upload timestamp, byte count, page count, original PDF bytes and extracted text. A separate resume_series counter preserves version numbers after deletion. Deleting the account cascades. Unlink applications before deleting their file. No public storage URLs. Stored bytes count against the database budget.
 
 Acceptance requires private reads and writes, owner-specific counts, malformed and oversized PDF rejection, duplicate label protection, matching with literal skill names and unavailable scores, preview, download, application linking and deletion tests.
+
+## V9 discovery
+
+job_listings is a shared snapshot keyed by provider-prefixed ID. It stores public source details, normalized searchable fields, original URL, annual salary bounds if supplied, publication, provider expiry and a refresh validity deadline. Stale entries are unavailable. A user and a listing uniquely identify a saved_jobs bookmark and a job_reports record. A report has a category, review state and timestamp. job_preferences belongs to one user and stores experience level, in-app alert consent, minimum match and last dismissed local date. Private rows cascade on account deletion. Match details are calculated on demand. The feed never receives profile data.
+
+Acceptance covers duplicate IDs and equivalent roles, stale and expired listings, safe URLs, unknown fields, score weights, private saves and reports, the 500 bookmark cap, consent and date-aware alerts, search and opening a prefilled application.

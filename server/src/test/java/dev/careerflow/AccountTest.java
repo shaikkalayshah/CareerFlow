@@ -511,4 +511,61 @@ class AccountTest {
   org.junit.jupiter.api.Assertions.assertNull(Resumes.compare("Java","").score());
   org.junit.jupiter.api.Assertions.assertEquals(0.0,Resumes.compare("JavaScript C++","Java,C").score());
  }
+ @Autowired JobFeed jobFeed;
+ @Test void jobFeedScoringAndIsolation()throws Exception{
+  var s=member("jobfinder@example.test");var other=member("otherfinder@example.test");
+  String listing="""
+   {"id":101,"companyName":"Test Studio","jobTitle":"Backend Developer","jobGeo":"India","jobLevel":"Junior",
+    "jobDescription":"<p>Java and SQL</p><script>hidden</script>","jobType":["Full-Time"],
+    "salaryPeriod":"yearly","salaryMin":500000,"salaryMax":700000,"salaryCurrency":"INR",
+    "url":"https://jobicy.com/jobs/101-test","pubDate":"2026-12-10T00:00:00+00:00"}
+   """;
+  var roles=json.createArrayNode().add(json.readTree(listing)).add(json.readTree(listing.replace("101","102")))
+   .add(json.readTree(listing.replace("101","103").replace("jobicy.com","example.test")));
+  var root=json.createObjectNode().put("jobCount",3);root.set("jobs",roles);
+  jobFeed.ingest(root);
+  org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,()->jobFeed.ingest(json.createObjectNode()));
+  db.update("update profiles set skills='Java, SQL',preferred_role='Backend Developer',preferred_locations='India',expected_salary=600000 where user_id=(select id from users where email=?)","jobfinder@example.test");
+  var base="/api/v1/jobs";
+  var path=base+"/jobicy-101";
+  http.perform(put(base+"/preferences").session(s).with(csrf()).contentType("application/json")
+    .content("{\"level\":\"Junior\",\"threshold\":90,\"alerts\":true}")).andExpect(status().isNoContent());
+  http.perform(get(base).session(s).param("q","java").param("minSalary","600000").param("location","India").param("type","full-time").param("level","junior"))
+   .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.items[0].match.score").value(100));
+  http.perform(get(base+"/daily").session(s)).andExpect(jsonPath("$.count").value(1));
+  http.perform(post(base+"/daily/read").session(s).with(csrf())).andExpect(status().isNoContent());
+  http.perform(get(base+"/daily").session(s)).andExpect(jsonPath("$.count").value(0));
+  http.perform(get(path).session(s)).andExpect(jsonPath("$.description").value("Java and SQL"));
+  http.perform(put(path+"/saved").session(s)).andExpect(status().isForbidden());
+  for(int n=0;n<2;n++){
+   http.perform(put(path+"/saved").session(s).with(csrf())).andExpect(status().isNoContent());
+   http.perform(post(path+"/report").session(s).with(csrf()).contentType("application/json")
+    .content("{\"category\":\"Suspicious link\"}")).andExpect(status().isNoContent());
+  }
+  http.perform(get(path).session(other)).andExpect(jsonPath("$.reported").value(false)).andExpect(jsonPath("$.saved").value(false));
+  http.perform(get(base).session(s).param("view","recommended")).andExpect(jsonPath("$.total").value(0));
+  db.update("update job_listings set expires_at=current_timestamp where id='jobicy-101'");
+  http.perform(get(base).session(s)).andExpect(jsonPath("$.total").value(0));
+  http.perform(get(base).session(s).param("view","saved")).andExpect(jsonPath("$.total").value(1))
+   .andExpect(jsonPath("$.items[0].available").value(false)).andExpect(jsonPath("$.items[0].url").doesNotExist());
+  http.perform(put(path+"/saved").session(other).with(csrf())).andExpect(status().isNotFound());
+  http.perform(delete(path+"/saved").session(s).with(csrf())).andExpect(status().isNoContent());
+ }
+ @Test void partialPreferencesAndSavedJobCap()throws Exception{
+  var profile=new JobMatch.Profile("Java","Junior","Developer","India",new java.math.BigDecimal("300000"),"INR");
+  var match=JobMatch.score(profile,"Java, Python","Any","Java Developer","Anywhere",new java.math.BigDecimal("10000"),"USD");
+  org.junit.jupiter.api.Assertions.assertEquals(48,match.score());
+  org.junit.jupiter.api.Assertions.assertEquals(70,match.coverage());
+  var session=member("jobcap@example.test");
+  var now=java.time.OffsetDateTime.now();
+  var listing=new JobFeed.Listing("jobicy-500",JobFeed.LIVE,"Example","Developer","India","","","Test","Java",
+    "https://jobicy.com/jobs/500-test",null,null,null,now,null);
+  jobFeed.replace(JobFeed.LIVE,java.util.List.of(listing));
+  var id=db.queryForObject("select id from users where email='jobcap@example.test'",java.util.UUID.class);
+  for(int i=0;i<500;i++){
+   db.update("insert into job_listings(id,source,company,title,location,employment_type,experience_level,description,skills,published_at,refreshed_at,valid_until) values(?,'Jobicy','Test','Test','','','','','',?,?,?)","fixture-"+i,now,now,now);
+   db.update("insert into saved_jobs(user_id,job_id) values(?,?)",id,"fixture-"+i);
+  }
+  http.perform(put("/api/v1/jobs/jobicy-500/saved").session(session).with(csrf())).andExpect(status().is(507));
+ }
 }

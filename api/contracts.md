@@ -98,3 +98,7 @@ The authenticated owner can GET /interviews?month=YYYY-MM for rounds starting in
 ### Private resume library
 
 GET /resumes lists version metadata. POST /resumes accepts multipart file, collection and label. POST /resumes/build accepts the same names plus name, contact, summary, skills, experience, education and projects as JSON text fields. GET /resumes/{id}/file downloads a PDF. GET /resumes/{id}/pages/{page} returns a PNG with 1-based indexing. POST /resumes/{id}/match accepts keywords separated by commas or newlines and returns matched, missing and nullable score. DELETE /resumes/{id} refuses linked files. PUT /applications/{id} continues to accept resumeVersion as the owner's label. Operations require the signed-in session and changes require CSRF.
+
+### Discovery
+
+GET /jobs accepts view (explore, recommended or saved), q, location, level, type, minSalary (annual in account currency), offset and limit (1–50). Returns items, total, savedCount, limitSaved, source, lastSync, feedState and preferences. GET /jobs/{id} returns details. PUT or DELETE /jobs/{id}/saved toggles an idempotent private bookmark. POST /jobs/{id}/report accepts category. PUT /jobs/preferences accepts level, alerts and threshold (0–100). GET /jobs/daily returns top recommendations and an optional in-app alert count. POST /jobs/daily/read dismisses today's digest. All requests require authentication. Mutations require CSRF.
