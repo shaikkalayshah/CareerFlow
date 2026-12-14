@@ -22,13 +22,18 @@ def wait_until(page, expression):
 def check_offline(browser):
     # The service worker can have a separate network stack from its page.
     # Stop the origin itself so neither can fetch the workspace.
+    class NoCacheHandler(SimpleHTTPRequestHandler):
+        def end_headers(self):
+            self.send_header("Cache-Control", "no-store")
+            super().end_headers()
+
     page = browser.new_page()
-    with ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory="web/dist")) as server:
+    with ThreadingHTTPServer(("127.0.0.1", 0), partial(NoCacheHandler, directory="web/dist")) as server:
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
             origin = "http://127.0.0.1:" + str(server.server_port)
-            page.goto(origin + "/")
+            page.goto(origin + "/index.html")
             page.wait_for_selector("#root main")
             page.evaluate("navigator.serviceWorker.ready.then(() => true)")
             wait_until(page, "!!navigator.serviceWorker.controller")
@@ -37,7 +42,10 @@ def check_offline(browser):
             thread.join()
     response = page.goto(origin + "/", wait_until="domcontentloaded")
     assert response.from_service_worker
+    assert response.ok and page.title() == "Interview warm-up · CareerFlow", (response.status, page.title())
     page.get_by_role("heading", name="Interview warm-up").wait_for()
+    page.locator("summary").first.click()
+    assert page.locator("details[open]").count() == 1
     assert "Mira Test" not in page.locator("body").inner_text()
     page.close()
     print("RELEASE: public offline fallback and cache allowlist passed")

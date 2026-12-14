@@ -3,7 +3,7 @@ import concurrent.futures
 import math
 import threading
 import time
-import urllib.request
+from http.client import HTTPConnection
 
 def measure(page):
     cookie = "; ".join(c["name"]+"="+c["value"] for c in page.context.cookies())
@@ -13,12 +13,16 @@ def measure(page):
         phase = "initial" if index < len(paths) else "repeat"
         gate = threading.Barrier(100, timeout=15)
         def sample(_):
-            req = urllib.request.Request("http://127.0.0.1:8080/api/v1/"+path, headers={"Cookie": cookie})
+            client = HTTPConnection("127.0.0.1", 8080, timeout=15)
             gate.wait()
             start = time.perf_counter()
-            with urllib.request.urlopen(req, timeout=15) as response:
-                assert response.status == 200 and response.headers.get_content_type() == "application/json"
-                response.read()
+            try:
+                client.request("GET", "/api/v1/"+path, headers={"Cookie": cookie})
+                with client.getresponse() as response:
+                    assert response.status == 200 and response.headers.get_content_type() == "application/json"
+                    response.read()
+            finally:
+                client.close()
             return (time.perf_counter()-start)*1000
         with concurrent.futures.ThreadPoolExecutor(max_workers=100) as pool:
             samples = sorted(pool.map(sample, range(100)))

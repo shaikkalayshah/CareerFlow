@@ -16,5 +16,18 @@ self.addEventListener('fetch',event=>{
  const {request}=event,url=new URL(request.url)
  if(request.mode!=='navigate'||request.method!=='GET'||url.origin!==self.location.origin||
    !['/',fallback].includes(url.pathname)||url.search)return
- event.respondWith(fetch(request).catch(async()=> (await caches.open(version)).match(fallback)))
+ event.respondWith((async()=>{
+  // Never serve a stale workspace shell from the HTTP cache on a disconnected visit.
+  const practice=async()=> (await caches.open(version)).match(fallback)
+  if(url.pathname===fallback){
+   const sheet=await practice()
+   if(sheet)return sheet
+  }
+  try{return await fetch(request,{cache:'no-store'})}
+  catch(error){
+   const sheet=await practice()
+   if(sheet)return sheet
+   throw error
+  }
+ })())
 })
