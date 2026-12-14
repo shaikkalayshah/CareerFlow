@@ -25,7 +25,7 @@ record ApplicationEntry(
  @Pattern(regexp="[0-9 +().-]{0,40}") String recruiterPhone,
  @Size(max=140) String source,@Size(max=120) String resumeVersion,
  @Pattern(regexp="Low|Medium|High") String priority,LocalDate followUp,
- @Min(1) @Max(5) Integer rating,@Size(max=500) String tags
+ @Min(1) @Max(5) Integer rating,@Size(max=500) String tags,LocalDate firstResponseOn
 ){
  static final List<String> STATES=List.of("Saved","Applied","Under Review","Shortlisted","Assessment",
   "Interview","HR Discussion","Offer Received","Offer Accepted","Joined","Rejected","Withdrawn",
@@ -37,7 +37,7 @@ record ApplicationEntry(
  static final String[] COLUMNS=("company title status reference_code submitted_on location notes description "+
   "required_skills posting_url company_website deadline work_mode employment_type experience salary_min "+
   "salary_max currency recruiter_name recruiter_email recruiter_phone application_source resume_version "+
-  "priority follow_up rating tags").split(" ");
+  "priority follow_up rating tags first_response_on").split(" ");
  static final String SELECT;
  static final String WRITE;
  static {
@@ -60,7 +60,9 @@ record ApplicationEntry(
   }catch(IllegalArgumentException e){return false;}
  }
 
- String issue(){
+ String issue(LocalDate today){
+  if(firstResponseOn!=null&&(submittedOn==null||firstResponseOn.isBefore(submittedOn)||firstResponseOn.isAfter(today)))
+   return "Enter an application date and a first response between submission and today";
   if(!STATES.contains(status))return "Unknown application status";
   if(!web(postingUrl)||!web(companyWebsite))return "Enter a valid HTTP or HTTPS URL";
   if(salaryMin!=null&&salaryMax!=null&&salaryMin.compareTo(salaryMax)>0)return "Maximum salary is below minimum";
@@ -68,7 +70,7 @@ record ApplicationEntry(
  }
 
  Map<String,Object> values(LocalDate today,String defaultCurrency){
-  if(issue()!=null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+  if(issue(today)!=null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
   var row=new LinkedHashMap<String,Object>();
   try{
    for(var c:ApplicationEntry.class.getRecordComponents()){

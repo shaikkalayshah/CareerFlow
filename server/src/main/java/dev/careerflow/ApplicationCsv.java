@@ -102,7 +102,7 @@ class ApplicationCsv {
     catch(IllegalArgumentException ex){errors.add(prefix+"Check numbers and dates (YYYY-MM-DD).");continue;}
     var violations=validator.validate(entry);
     if(!violations.isEmpty()){errors.add(prefix+"Check "+violations.iterator().next().getPropertyPath()+".");continue;}
-    if(entry.issue()!=null){errors.add(prefix+entry.issue());continue;}
+    if(entry.issue(u.today())!=null){errors.add(prefix+entry.issue(u.today()));continue;}
     var row=entry.values(u.today(),u.currency());
     String base=row.get("companyName").toString().toLowerCase(Locale.ROOT)+"\u0001";
     String issue=applications.duplicate(u.id(),row,null);

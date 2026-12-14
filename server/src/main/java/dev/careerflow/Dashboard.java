@@ -23,26 +23,11 @@ class Dashboard {
   LocalDate monday=today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
   int goal=db.queryForObject("select weekly_goal from profiles where user_id=?",Integer.class,id);
   var totals=db.queryForMap("""
-    select count(*) as submitted,
-    count(case when a.status not in ('Saved','Joined','Rejected','Withdrawn','Offer Declined','No Response') then 1 end) as active,
-    count(case when h.interviewed=1 or exists (
-      select 1 from interviews i where i.user_id=a.user_id and i.application_id=a.id and i.state='Completed'
-    ) then 1 end) as interviewed,
-    count(case when h.offered=1 then 1 end) as offers,
-    count(case when h.shortlisted=1 then 1 end) as shortlisted,
-    count(case when a.status='Rejected' then 1 end) as rejected,
-    count(case when h.selected=1 then 1 end) as selected,
-    count(case when a.submitted_on between ? and ? then 1 end) as weekly
-    from applications a left join (
-      select application_id,
-       max(case when status in ('Interview','HR Discussion') then 1 else 0 end) as interviewed,
-       max(case when status in ('Offer Received','Offer Accepted','Joined','Offer Declined') then 1 else 0 end) as offered,
-       max(case when status='Shortlisted' then 1 else 0 end) as shortlisted,
-       max(case when status in ('Offer Accepted','Joined') then 1 else 0 end) as selected
-      from application_history where user_id=? group by application_id
-    ) h on a.id=h.application_id
-    where a.user_id=? and a.sample=false and a.deleted_at is null and a.submitted_on is not null
-    """,monday,today,id,id);
+    select count(*) as submitted,coalesce(sum(active),0) as active,coalesce(sum(interviewed),0) as interviewed,
+    coalesce(sum(offered),0) as offers,coalesce(sum(shortlisted),0) as shortlisted,coalesce(sum(rejected),0) as rejected,
+    coalesce(sum(selected),0) as selected,count(case when submitted_on between ? and ? then 1 end) as weekly
+    from application_outcomes where user_id=?
+    """,monday,today,id);
   var result=new LinkedHashMap<String,Object>();
   totals.forEach((k,v)->result.put(k.toLowerCase(Locale.ROOT),v));
   long submitted=((Number)result.get("submitted")).longValue();

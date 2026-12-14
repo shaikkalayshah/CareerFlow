@@ -57,7 +57,7 @@ class AccountPreferences {
   data.put("applications",db.queryForList("""
     select id,company,title,status,reference_code,submitted_on,location,notes,revision,modified_at,deleted_at,sample,description,required_skills,posting_url,company_website,deadline,work_mode,
     employment_type,experience,salary_min,salary_max,currency,recruiter_name,recruiter_email,recruiter_phone,
-    application_source,resume_version,priority,follow_up,rating,tags
+    application_source,resume_version,priority,follow_up,rating,tags,first_response_on
     from applications where user_id=? order by modified_at
     """,id));
   data.put("interviews",db.queryForList("select * from interviews where user_id=? order by starts_at",id));
@@ -68,6 +68,10 @@ class AccountPreferences {
   data.put("practiceReviews",db.queryForList("select question_id,response,state,updated_at from practice_reviews where user_id=?",id));
   data.put("testAttempts",db.queryForList("select id,test_id,earned,possible,submitted_at from test_attempts where user_id=?",id));
   data.put("testAnswers",db.queryForList("select attempt_id,test_id,position_no,chosen from attempt_answers where user_id=?",id));
+  data.put("offers",db.queryForList("select * from job_offers where user_id=?",id));
+  data.put("offerLinks",db.queryForList("select offer_id,application_id from offer_links where user_id=?",id));
+  data.put("offerRatings",db.queryForList("select offer_id,criterion,rating from offer_ratings where user_id=?",id));
+  data.put("offerWeights",db.queryForList("select criterion,importance from comparison_weights where user_id=?",id));
   data.put("history",db.queryForList("select application_id,revision,status,event,previous_status,changed_fields,changed_at from application_history where user_id=? order by changed_at",id));
   data.put("resumeFiles",db.queryForList("select id,label,collection_name,version_number,created_at,file_size,pages from resume_files where user_id=?",id));
   data.put("resumeVersions",db.queryForList("select label,created_at from resume_versions where user_id=?",id));

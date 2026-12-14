@@ -619,4 +619,74 @@ class AccountTest {
    .andExpect(jsonPath("$.possible").value(18)).andExpect(jsonPath("$.score").value(33.3));
   org.junit.jupiter.api.Assertions.assertNull(Preparation.percentage(0,0));
  }
+ private String offer(MockHttpSession s,String body)throws Exception{
+  var res=http.perform(post("/api/v1/offers").session(s).with(csrf()).contentType("application/json").content(body))
+   .andExpect(status().isCreated()).andReturn();
+  return json.readTree(res.getResponse().getContentAsString()).get("id").asText();
+ }
+ @Test void privateOfferComparisonAndEstimates()throws Exception{
+  var s=member("offer@example.test");var other=member("offer-other@example.test");
+  String base="/api/v1/offers";
+  String body="""
+   {"company":"Test Birch","title":"Analyst","base":600000,"ctc":800000,"deductions":60000,
+   "currency":"INR","workMode":"Hybrid","ratings":{"pay":5,"growth":3}}
+   """;
+  String first=offer(s,body);
+  String second=offer(s,body.replace("Birch","Beech").replace("INR","USD").replace("60000,","null,"));
+  String foreign=offer(other,body);
+  String path=base+"/"+first;
+  http.perform(get(path).session(other)).andExpect(status().isNotFound());
+  http.perform(delete(path).session(other).with(csrf()).header("If-Match",1)).andExpect(status().isNotFound());
+  http.perform(get(path).session(s)).andExpect(jsonPath("$.estimate.monthly").value(45000))
+   .andExpect(jsonPath("$.score").value(org.hamcrest.Matchers.nullValue()));
+  String weights="""
+   {"weights":{"pay":3,"growth":1,"balance":0,"location":0,"reputation":0,"benefits":0,"security":0,"role":0}}
+   """;
+  http.perform(put(base+"/weights").session(s).with(csrf()).contentType("application/json").content(weights.replace(":3",":0").replace(":1",":0")))
+   .andExpect(status().isBadRequest());
+  http.perform(put(base+"/weights").session(s).with(csrf()).contentType("application/json").content(weights)).andExpect(status().isNoContent());
+  String ids=json.writeValueAsString(java.util.Map.of("ids",java.util.List.of(first,second)));
+  http.perform(post(base+"/compare").session(s).with(csrf()).contentType("application/json").content(ids))
+   .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].score").value(90.0))
+   .andExpect(jsonPath("$.items[1].estimate").value(org.hamcrest.Matchers.nullValue()));
+  http.perform(post(base+"/compare").session(s).with(csrf()).contentType("application/json").content(ids.replace(second,foreign)))
+   .andExpect(status().isNotFound());
+  http.perform(get(base).session(other)).andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.weights.pay").value(25));
+  http.perform(put(path).session(s).with(csrf()).header("If-Match",1).contentType("application/json").content(body.replace("Analyst","Engineer")))
+   .andExpect(jsonPath("$.revision").value(2)).andExpect(jsonPath("$.title").value("Engineer"));
+  http.perform(delete(path).session(s).with(csrf()).header("If-Match",1)).andExpect(status().isPreconditionFailed());
+  http.perform(delete(path).session(s).with(csrf()).header("If-Match",2)).andExpect(status().isNoContent());
+  http.perform(post("/api/v1/salary").session(s).with(csrf()).contentType("application/json")
+    .content("{\"currency\":\"GBP\",\"base\":1000,\"deductions\":1}")).andExpect(jsonPath("$.monthly").value(83.25));
+  http.perform(post("/api/v1/salary").session(s).with(csrf()).contentType("application/json")
+    .content("{\"currency\":\"EUR\",\"base\":1,\"deductions\":2}")).andExpect(status().isBadRequest());
+ }
+ @Test void analyticsDeduplicatesOffersAndMeasuresExplicitResponses()throws Exception{
+  var s=member("metrics@example.test");var other=member("metrics-other@example.test");
+  String role="""
+   {"companyName":"Test Birch","jobTitle":"Dev","status":"Interview","submittedOn":"2025-01-01",
+   "firstResponseOn":"2025-01-04","source":"Referral","resumeVersion":"Backend v1","requiredSkills":"Java, SQL, java"}
+   """;
+  String app=application(s,role);
+  application(s,role.replace("Dev","Cloud").replace("Interview","Rejected").replace("2025-01-04","2025-01-06"));
+  application(s,"{\"companyName\":\"Sample\",\"jobTitle\":\"Draft\",\"status\":\"Saved\"}");
+  String body="""
+   {"company":"Test Birch","title":"Dev","base":500000,"ctc":600000,"currency":"INR","workMode":"Remote","ratings":{},"applicationId":"%s"}
+   """.formatted(app);
+  offer(s,body);offer(s,body.replace("600000","900000"));
+  http.perform(post("/api/v1/offers").session(other).with(csrf()).contentType("application/json").content(body)).andExpect(status().isNotFound());
+  http.perform(get("/api/v1/analytics").session(s).param("from","2025-01-01").param("to","2025-01-01"))
+   .andExpect(jsonPath("$.total.submitted").value(2)).andExpect(jsonPath("$.total.offers").value(1))
+   .andExpect(jsonPath("$.total.responseDays").value(4.0)).andExpect(jsonPath("$.total.success").value(50.0))
+   .andExpect(jsonPath("$.companies[0].rejected").value(1)).andExpect(jsonPath("$.resumes[0].label").value("Backend v1"))
+   .andExpect(jsonPath("$.sources[0].interviewRate").value(50.0)).andExpect(jsonPath("$.weeks[0].label").value("2024-12-30"))
+   .andExpect(jsonPath("$.skills[0].count").value(2));
+  http.perform(get("/api/v1/dashboard").session(s)).andExpect(jsonPath("$.offers").value(1));
+  http.perform(get("/api/v1/analytics").session(other)).andExpect(jsonPath("$.total.submitted").value(0))
+   .andExpect(jsonPath("$.total.responseDays").value(org.hamcrest.Matchers.nullValue()));
+  http.perform(post("/api/v1/applications").session(s).with(csrf()).contentType("application/json").content(role.replace("2025-01-04","2024-12-31")))
+   .andExpect(status().isBadRequest());
+  http.perform(delete("/api/v1/applications/"+app).session(s).with(csrf())).andExpect(status().isNoContent());
+  http.perform(get("/api/v1/analytics").session(s)).andExpect(jsonPath("$.total.offers").value(0));
+ }
 }
