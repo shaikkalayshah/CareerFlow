@@ -146,8 +146,15 @@ class Notifications {
  @Scheduled(initialDelay=60000,fixedDelay=60000)
  void tick(){
   Instant now=Instant.now();
-  for(UUID u:db.queryForList("select id from users where account_state='ACTIVE'",UUID.class))
-   attempt(()->generate(u,now));
+  UUID cursor=null;
+  while(true){
+   var users=cursor==null?db.queryForList("select id from users where account_state='ACTIVE' order by id limit 100",UUID.class):
+    db.queryForList("select id from users where account_state='ACTIVE' and id>? order by id limit 100",UUID.class,cursor);
+   if(users.isEmpty())break;
+   for(UUID u:users)attempt(()->generate(u,now));
+   cursor=users.getLast();
+   if(users.size()<100)break;
+  }
   for(var row:db.queryForList("""
     select n.id,n.user_id from notices n join users u on u.id=n.user_id
     where mail_state='queued' and u.account_state='ACTIVE' order by n.created_at,n.id limit 100

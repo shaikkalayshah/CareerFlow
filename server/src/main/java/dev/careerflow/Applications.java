@@ -90,7 +90,10 @@ class Applications {
   return db.queryForList("""
    select event,status,revision,changed_at,previous_status,changed_fields
    from application_history where user_id=? and application_id=?
-   union all select n.body,a.status,a.revision,n.created_at,null,null from notices n join applications a on a.id=n.application_id and a.user_id=n.user_id
+   union all select n.body,h.status,h.revision,n.created_at,null,null from notices n
+   join application_history h on h.application_id=n.application_id and h.user_id=n.user_id
+    and h.revision=(select max(x.revision) from application_history x where x.application_id=n.application_id
+     and x.user_id=n.user_id and x.changed_at<=n.created_at)
    where n.user_id=? and n.application_id=? order by changed_at desc,revision desc
    """,user,id,user,id);
  }

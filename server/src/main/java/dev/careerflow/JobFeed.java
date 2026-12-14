@@ -142,7 +142,7 @@ class JobFeed {
       """,values);
    }
    db.update("""
-    delete from job_listings where source=? and valid_until<? and not exists(select 1 from saved_jobs where job_id=job_listings.id)
+    delete from job_listings where source=? and hidden=false and valid_until<? and not exists(select 1 from saved_jobs where job_id=job_listings.id)
     and not exists(select 1 from job_reports where job_id=job_listings.id)
     """,source,now.minusDays(1));
   });

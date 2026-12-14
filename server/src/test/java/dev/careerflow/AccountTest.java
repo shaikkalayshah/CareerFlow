@@ -748,6 +748,19 @@ class AccountTest {
   http.perform(get("/api/v1/me").session(other)).andExpect(status().isUnauthorized());
   securePost(admin,"admin/activate","id",target,204);
   var reactivated=login("pilot-member@example.test",EXAMPLE_PASSWORD,204);
+  http.perform(post(ADMIN+"question").session(admin).with(csrf()).contentType("application/json").content("""
+   {"category":"HR","topic":"Practice","difficulty":"Easy","prompt":"Fixture question","guidance":"Use an example"}
+   """)).andExpect(status().isNoContent());
+  int qid=db.queryForObject("select id from practice_questions where prompt='Fixture question'",Integer.class);
+  securePost(admin,"admin/archiveQuestion","id",String.valueOf(qid),204);
+  http.perform(get("/api/v1/prep/questions/"+qid).session(reactivated)).andExpect(status().isNotFound());
+  http.perform(post(ADMIN+"test").session(admin).with(csrf()).contentType("application/json").content("""
+   {"title":"Fixture quiz","prompt":"2+3","choices":["5","6","7","8"],"solution":0,"explanation":"Addition"}
+   """)).andExpect(status().isNoContent());
+  String quiz=db.queryForObject("select id from aptitude_tests where title='Fixture quiz'",String.class);
+  http.perform(get("/api/v1/prep/tests/"+quiz).session(reactivated)).andExpect(jsonPath("$[0].solution").doesNotExist());
+  securePost(admin,"admin/archiveTest","id",quiz,204);
+  http.perform(get("/api/v1/prep/tests/"+quiz).session(reactivated)).andExpect(status().isNotFound());
   securePost(admin,"admin/announce","body","Test announcement",204);
   db.update("delete from announcements where body='Test announcement'");
   try{
@@ -773,6 +786,12 @@ class AccountTest {
   var id=java.util.UUID.fromString(json.readTree(result.getResponse().getContentAsString()).at("/items/0/id").asText());
   notifications.deliver(u,id);notifications.deliver(u,id);
   org.mockito.Mockito.verify(mail).preview(org.mockito.ArgumentMatchers.eq(id),org.mockito.ArgumentMatchers.anyString());
+  var second=db.queryForList("select id from notices where user_id=? and mail_state='queued'",java.util.UUID.class,u).getFirst();
+  try{
+   db.update("update operational_limits set emails=1");
+   notifications.deliver(u,second);
+   org.junit.jupiter.api.Assertions.assertEquals("limited",db.queryForObject("select mail_state from notices where id=?",String.class,second));
+  }finally{db.update("update operational_limits set emails=10");}
   http.perform(post(INBOX+"/"+id+"/read").session(other).with(csrf())).andExpect(status().isNotFound());
   http.perform(post(INBOX+"/"+id+"/read").session(s).with(csrf())).andExpect(status().isNoContent());
   http.perform(get(INBOX).session(s)).andExpect(jsonPath("$.unread").value(2));
