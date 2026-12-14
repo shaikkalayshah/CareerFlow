@@ -4,10 +4,12 @@ AI-powered career management platform built with React, Java Spring Boot and Pos
 
 [Open the public demo](https://careerflow-pilot-in.coiledcondor4.chatgpt.site) · [Product introduction](https://careerflow-pilot-in.coiledcondor4.chatgpt.site/#welcome)
 
-**Development pilot • 13 December 2026**
+**Development pilot • 14 December 2026**
 The hosted demo uses fictional records and resets on reload. This package contains the separate React account client and Spring Boot service under development. The demo never connects to this database. Use fictional information only.
 
 ## Signed-in application tracker
+
+See the [career assistant guide](docs/assistant.md) for private rules-based coaching, templates and mock interviews. External AI and automatic transcription remain disabled.
 
 See the [offer and analytics guide](docs/offers.md) for CTC and LPA entry, take-home estimates, weighted comparisons, first-response dates and conversion metrics.
 

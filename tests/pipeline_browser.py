@@ -270,12 +270,41 @@ def exercise(page):
     page.get_by_text("SQL", exact=True).wait_for()
     for width in (360, 768, 1366):
         layout(width)
+    click("Career assistant")
+    task = page.get_by_label("Coaching task")
+    task.select_option("roadmap")
+    fill("coachPrompt", "Java")
+    page.get_by_label("Use profile role and skills").check()
+    assert page.get_by_role("button", name="Get guidance").is_disabled()
+    page.get_by_label("Allow CareerFlow to use these records for this request").check()
+    click("Get guidance")
+    page.get_by_text("Week 1 ·", exact=False).wait_for()
+    click("New request")
+    task.select_option("mock")
+    click("Start text interview")
+    fill("mockAnswer", "During a project my goal was to fix a bug. I tested the result.")
+    click("Check my answer")
+    page.get_by_text("STAR structure", exact=False).first.wait_for()
+    page.get_by_text("Question 2 of 3", exact=True).wait_for()
+    for width in (360, 768, 1366):
+        layout(width)
+    click("New request")
+    task.select_option("voice")
+    click("Allow microphone and start")
+    click("Record answer")
+    page.get_by_role("button", name="Stop recording").wait_for()
+    page.wait_for_timeout(700)  # allow the synthetic audio source to produce samples
+    click("Stop recording")
+    page.wait_for_function("document.querySelector('audio')?.readyState >= 2")
+    assert page.locator("audio").get_attribute("src").startswith("blob:")
+    click("Clear history")
+    page.get_by_text("No saved requests yet.").wait_for()
     assert not errors, errors
 
 
 if __name__ == "__main__":
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(executable_path=os.getenv("CHROMIUM"))
+        browser = playwright.chromium.launch(executable_path=os.getenv("CHROMIUM"), args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"])
         tab = browser.new_page()
         try:
             exercise(tab)
