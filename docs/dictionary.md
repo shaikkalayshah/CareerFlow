@@ -93,3 +93,7 @@ The signed-in pilot stores education, qualifications and experience as bounded t
 | login_alerts | id | user_id, created_at, nullable read_at | Until account deletion |
 
 Both tables reference users with cascading deletion. The index on login_alerts covers owner and creation time. Browser markers and password material are excluded from the personal export.
+
+## V7 interview scheduling
+
+Each application owns many interviews through (user_id, application_id). Each interview owns reminder rows through (user_id, interview_id). Both links cascade on permanent deletion. Recycled applications suppress all round access until restored. Interviews use UUID keys, UTC instants, minute durations, kind and optional custom title, state, venue, HTTPS meeting URL, private result, feedback and notes, integer revision and modification time. Reminders have UUID keys, a unique lead in minutes per interview, due instant and nullable read instant. Changes also increment the parent revision and append timeline events. Verify owner isolation, distinct rounds, invalid times, stale writes, reminder uniqueness, calendar privacy and recovery before release.

@@ -60,6 +60,8 @@ class AccountPreferences {
     application_source,resume_version,priority,follow_up,rating,tags
     from applications where user_id=? order by modified_at
     """,id));
+  data.put("interviews",db.queryForList("select * from interviews where user_id=? order by starts_at",id));
+  data.put("interviewReminders",db.queryForList("select * from interview_reminders where user_id=?",id));
   data.put("history",db.queryForList("select application_id,revision,status,event,previous_status,changed_fields,changed_at from application_history where user_id=? order by changed_at",id));
   data.put("resumeVersions",db.queryForList("select label,created_at from resume_versions where user_id=?",id));
   data.put("providers",db.queryForList("select provider,subject from oauth_accounts where user_id=?",id));

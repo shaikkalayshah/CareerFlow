@@ -90,3 +90,7 @@ Password login accepts an optional form field remember=true. A completed remembe
 | POST /api/v1/security/delete | password, code if enrolled, confirmation equal to DELETE | 204, permanent deletion and session invalidation |
 
 The current export is synchronous. Large-account streaming, asynchronous jobs, deletion across external storage and backup reconciliation remain release work.
+
+### Interview rounds
+
+The authenticated owner can GET /interviews?month=YYYY-MM for rounds starting in a profile-local month or omit month for the next 10 scheduled rounds. Use applicationId instead to list one application's rounds. GET /interviews/{id} reads one round. POST /interviews accepts applicationId, kind, startsAt (profile-local YYYY-MM-DDTHH:mm), zone (current profile time zone), duration (minutes), state, customTitle, meetingUrl, venue, result, feedback, notes and leads (distinct minutes before start). PUT /interviews/{id} replaces that body on the same application. PUT and DELETE require integer If-Match. GET /interviews/{id}/ics downloads a calendar file. GET /interviews/reminders lists due alerts. POST /interviews/reminders/{id}/read dismisses an alert.

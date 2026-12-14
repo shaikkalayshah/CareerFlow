@@ -402,4 +402,58 @@ class AccountTest {
    .andExpect(jsonPath("$[0].companyName").value("Sky, Labs")).andExpect(jsonPath("$[0].notes").value("=SUM(2,3)\nline two"))
    .andExpect(jsonPath("$[0].recruiterPhone").value("+919999999999"));
  }
+ private String roundBody(String app,String time){
+  return """
+   {"applicationId":"%s","kind":"Technical interview","startsAt":"%s","zone":"Asia/Kolkata",
+   "duration":45,"state":"Scheduled","venue":"Room 2, East","notes":"private draft","meetingUrl":"https://example.test/meet"}
+   """.formatted(app,time);
+ }
+ private String schedule(MockHttpSession session,String body)throws Exception{
+  var res=http.perform(post("/api/v1/interviews").session(session).with(csrf()).contentType("application/json").content(body))
+   .andExpect(status().isCreated()).andExpect(jsonPath("$.leads.length()").value(2)).andReturn();
+  return json.readTree(res.getResponse().getContentAsString()).get("id").asText();
+ }
+ @Test void roundsAndCalendarArePrivate()throws Exception{
+  var s=member("rounds@example.test");
+  var other=member("norounds@example.test");
+  String app=application(s,"{\"companyName\":\"Cedar\",\"jobTitle\":\"Developer\",\"status\":\"Applied\"}");
+  String base="/api/v1/interviews";
+  var body=roundBody(app,"2031-01-01T02:30");
+  String path=base+"/"+schedule(s,body);
+  schedule(s,body.replace("02:30","14:00"));
+  http.perform(get(base).session(s).param("month","2031-01")).andExpect(jsonPath("$.length()").value(2));
+  http.perform(get(base).session(other).param("applicationId",app)).andExpect(jsonPath("$.length()").value(0));
+  http.perform(post(base).session(other).with(csrf()).contentType("application/json").content(body)).andExpect(status().isNotFound());
+  http.perform(get(path+"/ics").session(other)).andExpect(status().isNotFound());
+  http.perform(get(path+"/ics").session(s)).andExpect(status().isOk())
+   .andExpect(content().string(org.hamcrest.Matchers.containsString("DTSTART:20301231T210000Z")))
+   .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("private draft"))));
+  http.perform(post(base).session(s).with(csrf()).contentType("application/json").content(body)).andExpect(status().isConflict());
+  http.perform(post(base).session(s).with(csrf()).contentType("application/json").content(body.replace("https:","javascript:"))).andExpect(status().isBadRequest());
+  http.perform(put(path).session(s).with(csrf()).header("If-Match","1").contentType("application/json").content(body.replace("Scheduled","Completed")))
+   .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(2));
+  http.perform(delete(path).session(s).with(csrf()).header("If-Match","1")).andExpect(status().isPreconditionFailed());
+  http.perform(delete(path).session(other).with(csrf()).header("If-Match","2")).andExpect(status().isNotFound());
+  http.perform(delete(path).session(s).with(csrf()).header("If-Match","2")).andExpect(status().isNoContent());
+ }
+ @Test void dueAlertsRespectDismissalAndRecycling()throws Exception{
+  var s=member("clock@example.test");
+  var app=application(s,"{\"companyName\":\"Kite\",\"jobTitle\":\"Analyst\",\"status\":\"Interview\"}");
+  var time=java.time.LocalDateTime.now(java.time.ZoneId.of("Asia/Kolkata")).plusHours(2).withSecond(0).withNano(0);
+  var body=roundBody(app,time.toString());
+  var path="/api/v1/interviews/"+schedule(s,body);
+  var alerts="/api/v1/interviews/reminders";
+  var response=http.perform(get(alerts).session(s)).andExpect(jsonPath("$.length()").value(1)).andReturn();
+  var key=json.readTree(response.getResponse().getContentAsString()).get(0).get("id").asText();
+  http.perform(post(alerts+"/"+key+"/read").session(s).with(csrf())).andExpect(status().isNoContent());
+  http.perform(put(path).session(s).with(csrf()).header("If-Match","1").contentType("application/json").content(body)).andExpect(status().isOk());
+  http.perform(get(alerts).session(s)).andExpect(jsonPath("$.length()").value(0));
+  http.perform(put(path).session(s).with(csrf()).header("If-Match","2").contentType("application/json").content(roundBody(app,time.plusHours(1).toString()))).andExpect(status().isOk());
+  http.perform(get(alerts).session(s)).andExpect(jsonPath("$.length()").value(1));
+  http.perform(delete("/api/v1/applications/"+app).session(s).with(csrf())).andExpect(status().isNoContent());
+  http.perform(get(path).session(s)).andExpect(status().isNotFound());
+  http.perform(get(alerts).session(s)).andExpect(jsonPath("$.length()").value(0));
+  http.perform(post("/api/v1/trash/"+app+"/restore").session(s).with(csrf())).andExpect(status().isOk());
+  http.perform(get(path).session(s)).andExpect(status().isOk());
+ }
 }
