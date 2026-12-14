@@ -1,10 +1,10 @@
 # CareerFlow
 
-AI-powered career management platform built with React, Java Spring Boot and PostgreSQL. AI features are planned and disabled in this pilot.
+A career management workspace built with React, Java Spring Boot and PostgreSQL. The assistant uses local rules and templates. External AI is disabled.
 
 [Open the public demo](https://careerflow-pilot-in.coiledcondor4.chatgpt.site) · [Product introduction](https://careerflow-pilot-in.coiledcondor4.chatgpt.site/#welcome)
 
-**Development pilot • 14 December 2026**
+**Development pilot • 15 December 2026**
 The hosted demo uses fictional records and resets on reload. This package contains the separate React account client and Spring Boot service under development. The demo never connects to this database. Use fictional information only.
 
 ## Signed-in application tracker
@@ -75,13 +75,11 @@ Run `mvn package` after copying the frontend to build the executable jar.
 
 [Set up authenticator codes, recovery codes and linked Google, GitHub or LinkedIn sign-in](docs/sign-in.md). Provider credentials and the authenticator encryption key are optional for local password-only development. Real provider sign-in has not been tested.
 
-## Evidence and boundaries
+## Release status
 
-The public React build passed five Node model tests. A Chrome check added a role and verified the total and first row. The account React build compiled. The original four Spring MockMvc test methods passed on an isolated PostgreSQL 16.4 database with Java 21, including CSRF rejection, validation, login, duplicate registration, profile changes, application ownership, duplicate warning, stale edit, history, deletion and restore. The local test runtime used explicit Java 21 source and target compiler settings and the Mockito Java agent. H2 is the default test adapter. After correcting Mockito initialization, all four tests also passed on H2. Use TEST_JDBC and TEST_USER only for a fresh disposable test database with isolated local authentication. Never target a live database.
+[Release checks and restore procedure](docs/release.md) · [Verification runs](https://github.com/shaikkalayshah/CareerFlow/actions/workflows/verify.yml)
 
-The private client has not had an end-to-end browser test. No public account service is deployed. BCrypt, CSRF, principal-scoped JDBC queries, secure cookie defaults and an idle timeout are present. Development accounts require verification. Production email delivery, live provider validation, authenticator browser testing, shared session storage, distributed throttling, admin authorization, purge jobs and row policies remain release blockers.
-
-The hosted dashboard uses a fictional fixture of 48 applications. Its visual sparklines are illustrative. The sample charts and totals use browser dates. It offers a single scheduled round per record, local keyword matching, practice prompts, sample listings, offer records and offline templates. Production feed monitoring, real AI, voice, notification delivery, full automation, PWA, admin, backups, production hosting and full QA remain incomplete. No uptime, free capacity, compliance or security guarantee is made.
+The public demo uses fictional browser data. The signed-in service is a development candidate with local test mail. Production sign-up, private AI processing and outbound reminders remain disabled. The verification workflow checks the account and demo builds, Java API, browser workflows, encrypted backup recovery and dependency findings. Inspect the individual run before claiming a result. The release guide lists outstanding checks.
 
 ## Approved pilot architecture
 

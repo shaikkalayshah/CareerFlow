@@ -1,6 +1,9 @@
 """Run against a dedicated loopback development server with a local test mailbox."""
 import os
 import secrets
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from pathlib import Path
@@ -14,6 +17,30 @@ def wait_until(page, expression):
             return
         page.wait_for_timeout(100)
     raise AssertionError("Browser state did not settle: " + expression)
+
+
+def check_offline(browser):
+    # The service worker can have a separate network stack from its page.
+    # Stop the origin itself so neither can fetch the workspace.
+    page = browser.new_page()
+    with ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory="web/dist")) as server:
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            origin = "http://127.0.0.1:" + str(server.server_port)
+            page.goto(origin + "/")
+            page.wait_for_selector("#root main")
+            page.evaluate("navigator.serviceWorker.ready.then(() => true)")
+            wait_until(page, "!!navigator.serviceWorker.controller")
+        finally:
+            server.shutdown()
+            thread.join()
+    response = page.goto(origin + "/", wait_until="domcontentloaded")
+    assert response.from_service_worker
+    page.get_by_role("heading", name="Interview warm-up").wait_for()
+    assert "Mira Test" not in page.locator("body").inner_text()
+    page.close()
+    print("RELEASE: public offline fallback and cache allowlist passed")
 
 
 def exercise(page, engine="chromium"):
@@ -354,11 +381,7 @@ if __name__ == "__main__":
                     return (await store.keys()).map(r => new URL(r.url).pathname)
                 }""")
                 assert cached == ["/offline.html"], cached
-                tab.context.set_offline(True)
-                tab.reload(wait_until="domcontentloaded")
-                tab.get_by_text("Interview warm-up", exact=True).wait_for()
-                assert "Mira Test" not in tab.locator("body").inner_text()
-                print("RELEASE: public offline fallback and cache allowlist passed")
+                check_offline(browser)
         finally:
             browser.close()
         if os.getenv("RELEASE_CHECKS") == "1":

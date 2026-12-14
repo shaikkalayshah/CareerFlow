@@ -72,9 +72,12 @@ class Applications {
     @RequestParam(defaultValue="0") int offset,@RequestParam(defaultValue="50") int limit){
   if(offset<0||limit<1||limit>100)throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
   var q=query(owner(p,false).id,filters);
-  Long count=db.queryForObject("select count(*) from applications where user_id=?"+q.where,Long.class,q.args.toArray());
-  q.args.add(limit);q.args.add(offset);
-  var rows=db.queryForList(SELECT+q.where+q.order+" limit ? offset ?",q.args.toArray());
+  var params=new ArrayList<>(q.args);
+  params.add(limit);params.add(offset);
+  var rows=db.queryForList(SELECT+q.where+q.order+" limit ? offset ?",params.toArray());
+  // A short first page already contains every result. Empty later pages still need a count.
+  long count=offset==0&&rows.size()<limit?rows.size():
+   db.queryForObject("select count(*) from applications where user_id=?"+q.where,Long.class,q.args.toArray());
   return ResponseEntity.ok().header("X-Total-Count",String.valueOf(count)).body(rows);
  }
 
