@@ -2,7 +2,7 @@ package dev.careerflow;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.mock.web.MockHttpSession;
@@ -79,7 +79,7 @@ class AccountTest {
   db.update("update verification_tokens set expires_at=? where digest=?",java.time.OffsetDateTime.now().minusMinutes(1),AccountAccess.digest(code));
   send("verify",json.writeValueAsString(java.util.Map.of("token",code)),400);
  }
- @Autowired com.fasterxml.jackson.databind.ObjectMapper json;
+ @Autowired tools.jackson.databind.ObjectMapper json;
  @Test void anonymous() throws Exception {http.perform(get("/api/v1/me")).andExpect(status().isUnauthorized());}
  @Test void forbidMissingCsrf() throws Exception {http.perform(post("/api/v1/auth/register")).andExpect(status().isForbidden());}
  @Test

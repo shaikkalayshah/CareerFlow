@@ -1,0 +1,3 @@
+# Install only after setting PGHOST, PGDATABASE, PGUSER, BACKUP_KEY_FILE and BACKUP_DIR
+# in a private environment file and configuring local alerts for nonzero exits.
+10 2 * * * /bin/bash -c 'set -a; source /etc/careerflow/backup.env && exec bash /opt/careerflow/ops/backup/snapshot.sh'

@@ -1,6 +1,6 @@
 package dev.careerflow;
 
-import com.fasterxml.jackson.databind.*;
+import tools.jackson.databind.*;
 import java.io.*;
 import java.math.*;
 import java.net.URI;

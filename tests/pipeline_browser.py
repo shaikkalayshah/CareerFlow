@@ -7,6 +7,15 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 
+def wait_until(page, expression):
+    # Direct evaluation works with the same strict CSP as an ordinary browser.
+    for _ in range(150):
+        if page.evaluate(expression):
+            return
+        page.wait_for_timeout(100)
+    raise AssertionError("Browser state did not settle: " + expression)
+
+
 def exercise(page, engine="chromium"):
     page.set_default_timeout(15000)
     errors = []
@@ -148,7 +157,7 @@ def exercise(page, engine="chromium"):
     click("Create PDF")
     preview = page.get_by_role("img", name="Graduate v1 page 1")
     preview.wait_for()
-    page.wait_for_function("document.querySelector('.pdf-view img')?.naturalWidth > 0")
+    wait_until(page, "document.querySelector('.pdf-view img')?.naturalWidth > 0")
     with page.expect_download() as resume:
         page.get_by_text("Download PDF", exact=True).click()
     pdf = resume.value.path().read_bytes()
@@ -310,7 +319,7 @@ def exercise(page, engine="chromium"):
     page.get_by_role("button", name="Stop recording").wait_for()
     page.wait_for_timeout(700)  # allow the synthetic audio source to produce samples
     click("Stop recording")
-    page.wait_for_function("document.querySelector('audio')?.readyState >= 2")
+    wait_until(page, "document.querySelector('audio')?.readyState >= 2")
     assert page.locator("audio").get_attribute("src").startswith("blob:")
     click("Clear history")
     page.get_by_text("No saved requests yet.").wait_for()
@@ -339,7 +348,7 @@ if __name__ == "__main__":
                 from load.burst import measure
                 measure(tab)
                 tab.evaluate("navigator.serviceWorker.ready.then(() => true)")
-                tab.wait_for_function("!!navigator.serviceWorker.controller")
+                wait_until(tab, "!!navigator.serviceWorker.controller")
                 cached = tab.evaluate("""async () => {
                     const store = await caches.open('careerflow-practice-v1')
                     return (await store.keys()).map(r => new URL(r.url).pathname)

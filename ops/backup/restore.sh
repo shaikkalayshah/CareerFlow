@@ -4,6 +4,8 @@ set -euo pipefail
 umask 077
 : "${PGDATABASE:?}" "${BACKUP_KEY_FILE:?}" "${1:?encrypted archive required}"
 [[ "$PGDATABASE" =~ ^cf_restore_[a-z0-9_]+$ ]] || exit 2
+# Check archive integrity before allowing SQL execution. Accept trusted snapshots only.
+gpg --batch --pinentry-mode loopback --passphrase-file "$BACKUP_KEY_FILE" --decrypt "$1" >/dev/null
 createdb "$PGDATABASE"
 gpg --batch --pinentry-mode loopback --passphrase-file "$BACKUP_KEY_FILE" --decrypt "$1" |
  pg_restore --single-transaction --exit-on-error --no-owner --no-acl -d "$PGDATABASE"
