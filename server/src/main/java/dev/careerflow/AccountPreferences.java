@@ -63,6 +63,7 @@ class AccountPreferences {
   data.put("interviews",db.queryForList("select * from interviews where user_id=? order by starts_at",id));
   data.put("interviewReminders",db.queryForList("select * from interview_reminders where user_id=?",id));
   data.put("history",db.queryForList("select application_id,revision,status,event,previous_status,changed_fields,changed_at from application_history where user_id=? order by changed_at",id));
+  data.put("resumeFiles",db.queryForList("select id,label,collection_name,version_number,created_at,file_size,pages from resume_files where user_id=?",id));
   data.put("resumeVersions",db.queryForList("select label,created_at from resume_versions where user_id=?",id));
   data.put("providers",db.queryForList("select provider,subject from oauth_accounts where user_id=?",id));
   data.put("sessions",db.queryForList("select started_at,expires_at,remembered from sessions where user_id=? and pending=false",id));

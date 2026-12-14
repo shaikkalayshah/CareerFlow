@@ -457,4 +457,58 @@ class AccountTest {
   http.perform(post("/api/v1/trash/"+app+"/restore").session(s).with(csrf())).andExpect(status().isOk());
   http.perform(get(path).session(s)).andExpect(status().isOk());
  }
+ private org.springframework.test.web.servlet.ResultActions pdf(MockHttpSession s,String label,byte[] bytes)throws Exception{
+  var file=new org.springframework.mock.web.MockMultipartFile("file","draft.pdf","application/pdf",bytes);
+  return http.perform(multipart("/api/v1/resumes").file(file).param("collection","Backend").param("label",label).session(s).with(csrf()));
+ }
+ @Test void resumeLibraryOwnershipAndFiles()throws Exception{
+  var s=member("resume@example.test");
+  var other=member("resume-other@example.test");
+  String base="/api/v1/resumes";
+  String body="""
+   {"name":"Fictional Candidate","contact":"candidate@example.test","collection":"Backend","label":"API 1","skills":"Java, Spring Boot, C++"}
+   """;
+  var built=http.perform(post(base+"/build").session(s).with(csrf()).contentType("application/json").content(body))
+   .andExpect(status().isCreated()).andExpect(jsonPath("$.version").value(1)).andReturn();
+  String path=base+"/"+json.readTree(built.getResponse().getContentAsString()).get("id").asText();
+  var raw=http.perform(get(path+"/file").session(s)).andExpect(status().isOk()).andExpect(content().contentType("application/pdf"))
+   .andExpect(header().string("Cache-Control",org.hamcrest.Matchers.containsString("no-store"))).andReturn().getResponse().getContentAsByteArray();
+  http.perform(get(path+"/pages/1").session(s)).andExpect(status().isOk()).andExpect(content().contentType("image/png"));
+  http.perform(get(path+"/pages/2").session(s)).andExpect(status().isNotFound());
+  http.perform(get(path+"/file").session(other)).andExpect(status().isNotFound());
+  http.perform(get(path+"/pages/1").session(other)).andExpect(status().isNotFound());
+  http.perform(delete(path).session(other).with(csrf())).andExpect(status().isNotFound());
+  http.perform(get(base).session(other)).andExpect(jsonPath("$.items.length()").value(0));
+  for(var user:java.util.List.of(s,other)){
+   var match=http.perform(post(path+"/match").session(user).with(csrf()).contentType("application/json")
+    .content("{\"keywords\":\"Java, C++, JavaScript, SQL, java\"}"));
+   if(user==s)match.andExpect(status().isOk()).andExpect(jsonPath("$.score").value(50.0)).andExpect(jsonPath("$.missing[0]").value("JavaScript"));
+   else match.andExpect(status().isNotFound());
+  }
+  pdf(s,"API 1",raw).andExpect(status().isConflict());
+  pdf(s,"API 2",raw).andExpect(status().isCreated()).andExpect(jsonPath("$.version").value(2));
+  application(s,"{\"companyName\":\"Mock Co\",\"jobTitle\":\"Dev\",\"status\":\"Applied\",\"resumeVersion\":\"API 1\"}");
+  http.perform(delete(path).session(s).with(csrf())).andExpect(status().isConflict());
+  var uploaded=pdf(other,"API 1",raw).andExpect(status().isCreated()).andReturn();
+  String foreign=base+"/"+json.readTree(uploaded.getResponse().getContentAsString()).get("id").asText();
+  http.perform(delete(foreign).session(other).with(csrf())).andExpect(status().isNoContent());
+  http.perform(get(foreign+"/file").session(other)).andExpect(status().isNotFound());
+ }
+ @Test void invalidDocumentsAndQuota()throws Exception{
+  var s=member("quota@example.test");
+  pdf(s,"Invalid","%PDF-broken content%%EOF".getBytes()).andExpect(status().is(422));
+  pdf(s,"Big",new byte[ResumePdf.MAX_BYTES+1]).andExpect(status().is(413));
+  var raw=ResumeBuilder.build(new ResumeBuilder.Draft("Dev","a","Test","test@example.test",null,"SQL",null,null,null));
+  try(var doc=org.apache.pdfbox.Loader.loadPDF(raw)){
+   doc.getDocumentCatalog().setOpenAction(new org.apache.pdfbox.pdmodel.interactive.action.PDActionJavaScript("void 0"));
+   var output=new java.io.ByteArrayOutputStream();
+   doc.save(output);
+   pdf(s,"Active",output.toByteArray()).andExpect(status().is(422));
+  }
+  for(int i=0;i<20;i++)pdf(s,"v"+i,raw).andExpect(status().isCreated());
+  pdf(s,"v21",raw).andExpect(status().is(507));
+  org.junit.jupiter.api.Assertions.assertNull(Resumes.compare("","Java").score());
+  org.junit.jupiter.api.Assertions.assertNull(Resumes.compare("Java","").score());
+  org.junit.jupiter.api.Assertions.assertEquals(0.0,Resumes.compare("JavaScript C++","Java,C").score());
+ }
 }

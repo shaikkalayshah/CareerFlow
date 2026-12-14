@@ -97,3 +97,9 @@ Both tables reference users with cascading deletion. The index on login_alerts c
 ## V7 interview scheduling
 
 Each application owns many interviews through (user_id, application_id). Each interview owns reminder rows through (user_id, interview_id). Both links cascade on permanent deletion. Recycled applications suppress all round access until restored. Interviews use UUID keys, UTC instants, minute durations, kind and optional custom title, state, venue, HTTPS meeting URL, private result, feedback and notes, integer revision and modification time. Reminders have UUID keys, a unique lead in minutes per interview, due instant and nullable read instant. Changes also increment the parent revision and append timeline events. Verify owner isolation, distinct rounds, invalid times, stale writes, reminder uniqueness, calendar privacy and recovery before release.
+
+## V8 private resume library
+
+A user owns resume_versions keyed by user_id and label. Each label can own one resume_files row through a composite foreign key. Applications retain their existing owner and label reference. Files have a UUID key, collection name, immutable integer version within that owner's collection, upload timestamp, byte count, page count, original PDF bytes and extracted text. A separate resume_series counter preserves version numbers after deletion. Deleting the account cascades. Unlink applications before deleting their file. No public storage URLs. Stored bytes count against the database budget.
+
+Acceptance requires private reads and writes, owner-specific counts, malformed and oversized PDF rejection, duplicate label protection, matching with literal skill names and unavailable scores, preview, download, application linking and deletion tests.
