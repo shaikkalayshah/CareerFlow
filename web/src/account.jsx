@@ -6,21 +6,30 @@ import Profile from './Profile'
 import Privacy,{Alerts,Tour} from './Privacy'
 import Security,{CodeField,Providers} from './Security'
 
-const statuses='Saved|Applied|Under Review|Shortlisted|Assessment|Interview|HR Discussion|Offer Received|Offer Accepted|Joined|Rejected|Withdrawn|On Hold|Offer Declined|No Response'.split('|')
-async function api(route,method='GET',payload,revision){
- const headers={}
+import Pipeline from './Pipeline'
+async function api(route,method='GET',payload,revision,extra){
+ const headers={...extra}
+ const multipart=payload instanceof FormData
  if(method!=='GET'){
   const csrf=await api('/csrf')
   headers[csrf.headerName]=csrf.token
  }
  const login=route==='/auth/login'
- if(payload)headers['Content-Type']=login?'application/x-www-form-urlencoded':'application/json'
+ if(payload&&!multipart)headers['Content-Type']=login?'application/x-www-form-urlencoded':'application/json'
  if(revision)headers['If-Match']=String(revision)
- const response=await fetch('/api/v1'+route,{method,headers,body:login?new URLSearchParams(payload):JSON.stringify(payload),cache:'no-store'})
+ const response=await fetch('/api/v1'+route,{method,headers,body:multipart?payload:login?new URLSearchParams(payload):JSON.stringify(payload),cache:'no-store'})
  if(login&&response.status===202)return {challenge:true}
- if(!response.ok)throw new Error(({400:['/auth/reset','/auth/verify'].includes(route)?'Check your code and any new password. Request a fresh code if yours has expired.':'Check the required fields and dates.',429:'Too many attempts. Wait one minute before trying again.',503:'This service is unavailable. Check the server configuration.',401:route==='/sessions/challenge'?'Code invalid, expired or already used. Try a fresh code or sign in again.':'Check your password and any required code.',403:'Session expired. Reload the page.',404:'This record is unavailable.',409:'A matching record already exists.',412:'A newer version is available. Reload before editing.'})[response.status]||'Request failed. Try again.')
+ if(!response.ok){
+  if(response.status===401&&/^\/(applications|dashboard|trash|resume-versions)/.test(route))location.reload()
+  const code=response.status===409?(await response.json().catch(()=>null))?.code:null
+  const error=new Error(code==='DUPLICATE_REFERENCE'?'This company and reference ID already exist. Check the recycle bin too.': ({400:['/auth/reset','/auth/verify'].includes(route)?'Check your code and any new password. Request a fresh code if yours has expired.':'Check the required fields and dates.',429:'Too many attempts. Wait one minute before trying again.',503:'This service is unavailable. Check the server configuration.',401:route==='/sessions/challenge'?'Code invalid, expired or already used. Try a fresh code or sign in again.':'Check your password and any required code.',403:'Session expired. Reload the page.',404:'This record is unavailable.',409:'A matching record already exists.',412:'A newer version is available. Reload before editing.'})[response.status]||'Request failed. Try again.')
+  error.code=code
+  throw error
+ }
  const text=await response.text()
- return text?JSON.parse(text):null
+ const result=text?JSON.parse(text):null
+ if(Array.isArray(result)&&response.headers.has('X-Total-Count'))result.total=Number(response.headers.get('X-Total-Count'))
+ return result
 }
 function Field({name,label,value,type='text',required=true,...props}){
  return <label>{label}<input name={name} defaultValue={value??''} type={type} required={required} {...props}/></label>
@@ -30,12 +39,9 @@ function Workspace(){
  const [providers,setProviders]=useState([])
  const [sessions,devices]=useState([]),[notice,message]=useState('')
  const change=(next,text='')=>{set(next);warn('');message(text)}
- const [me,user]=useState(null),[mode,set]=useState('loading'),[error,warn]=useState(''),[rows,list]=useState([]),[record,edit]=useState({}),[trash,bin]=useState(false),[events,history]=useState([]),[query,search]=useState(''),[offset,page]=useState(0)
+ const [me,user]=useState(null),[mode,set]=useState('loading'),[error,warn]=useState(''),[counter,bump]=useState(0)
  const run=async action=>{warn('');try{await action()}catch(e){warn(e.message)}}
- async function load(q='',deleted=false,n=0){
-  const data=await api('/applications?limit=20&offset='+n+'&trash='+deleted+'&q='+encodeURIComponent(q))
-  list(data);bin(deleted);page(n);search(q);set('workspace')
- }
+ function load(){set('workspace');bump(n=>n+1)}
  useEffect(()=>{
   if(!me)return
   const refresh=()=>api('/me/alerts').then(notify).catch(()=>{})
@@ -95,14 +101,9 @@ function Workspace(){
     await resume();return
    }
    if(mode==='challenge'){await api('/sessions/challenge','POST',data);await resume();return}
-   if(mode==='edit'){
-    data.submittedOn=data.submittedOn||null
-    await api('/applications'+(record.id?'/'+record.id:''),record.id?'PUT':'POST',data,record.revision)
-    await load()
-   }
   })
  }
- return <main><header><b>CareerFlow</b>{me?.photo&&<img className="avatar" src={me.photo} alt="Your profile"/>}{me&&<button onClick={()=>run(async()=>{await api('/auth/logout','POST');location.reload()})}>Sign out</button>}</header>
+ return <main className={mode==='workspace'?'workspace':''}><header><b>CareerFlow</b>{me?.photo&&<img className="avatar" src={me.photo} alt="Your profile"/>}{me&&<button onClick={()=>run(async()=>{await api('/auth/logout','POST');location.reload()})}>Sign out</button>}</header>
  <p>Development workspace · Use test data only</p>
  {notice&&<p role="status">{notice}</p>}
  {error&&<p role="alert">{error}</p>}
@@ -123,28 +124,17 @@ function Workspace(){
  {mode==='verify'&&<button type="button" onClick={()=>change('resend')}>Resend code</button>}
  {mode==='reset'&&<button type="button" onClick={()=>change('forgot')}>Request another code</button>}
  {mode==='forgot'&&<button type="button" onClick={()=>change('reset')}>I have a code</button>}</nav></form>}
- {mode==='sessions'&&<><h1>Active sessions</h1><button onClick={()=>change('workspace')}>Back to applications</button>
+ {mode==='sessions'&&<><h1>Active sessions</h1><button onClick={()=>change('workspace')}>Back to dashboard</button>
  {sessions.map(s=><section key={s.id}><h2>{s.currentSession?'This session':'Other session'}</h2><p>{s.remembered?'Remembered browser · ':''}Started {new Date(s.startedAt).toLocaleString(undefined,{timeZone:me.timezone})}</p><p>Expires {new Date(s.expiresAt).toLocaleString(undefined,{timeZone:me.timezone})}</p>
  {!s.currentSession&&<button onClick={()=>run(async()=>{if(!confirm('Sign out this session?'))return;await api('/sessions/'+s.id,'DELETE');devices(await api('/sessions'))})}>Sign out this session</button>}</section>)}</>}
  {mode==='profile'&&<Profile me={me} save={saveProfile} back={()=>change('workspace')}/>}
  {mode==='privacy'&&<Privacy api={api} back={()=>change('workspace')}/>}
- {mode==='workspace'&&<><h1>{trash?'Recycle bin':'Welcome, '+me.name}</h1><p>{me.preferredRole} · Weekly target {me.weeklyGoal}</p>
- <nav><button onClick={()=>{edit({});history([]);set('edit')}}>Add application</button><button onClick={()=>set('profile')}>Profile</button><button onClick={()=>change('security')}>Security</button><button onClick={review}>Sessions</button><button onClick={()=>change('privacy')}>Privacy</button><button onClick={()=>run(()=>load('',!trash))}>{trash?'Applications':'Recycle bin'}</button></nav>
+ {mode==='workspace'&&<Pipeline api={api} me={me} navigate={change} review={review} refresh={counter}>
  <Alerts alerts={alerts} timezone={me.timezone} review={review} dismiss={id=>run(async()=>{await api('/me/alerts/'+id+'/read','POST');notify(await api('/me/alerts'))})}/>
  {tour&&<Tour finish={()=>showTour(false)}/>}
  <details><summary>Workspace guide and sample data</summary><p>Sample records are fictional. Removing them also deletes any edits you made to those examples.</p>
  <nav><button onClick={()=>showTour(true)}>Start tour</button><button onClick={()=>run(()=>samples(false))}>Add samples</button><button className="secondary" onClick={()=>run(()=>samples(true))}>Remove samples</button></nav></details>
- <form onSubmit={e=>{e.preventDefault();run(()=>load(e.target.query.value,trash))}}><Field name="query" label="Company or role" required={false} value={query}/><button>Search</button></form>
- {!rows.length&&<p>No results on this page.</p>}
- {rows.map(r=><section key={r.id}><h2>{r.sample&&<span className="eyebrow">Sample · </span>}{r.jobTitle} · {r.companyName}</h2><p>{r.status} · {r.submittedOn||'Unsubmitted'}</p>
- {trash?<button onClick={()=>run(async()=>{await api('/trash/'+r.id+'/restore','POST');await load()})}>Restore</button>:<nav><button onClick={()=>run(async()=>{history(await api('/applications/'+r.id+'/history'));edit(r);set('edit')})}>Edit & view timeline</button><button onClick={()=>run(async()=>{if(confirm('Move this record to the recycle bin?')){await api('/applications/'+r.id,'DELETE');await load()}})}>Delete</button></nav>}</section>)}
- <nav>{offset>0&&<button onClick={()=>run(()=>load(query,trash,offset-20))}>Previous</button>}{rows.length===20&&<button onClick={()=>run(()=>load(query,trash,offset+20))}>Next</button>}</nav></>}
- {mode==='edit'&&<form onSubmit={submit}><h1>Application</h1>
- <Field name="companyName" label="Company" value={record.companyName}/><Field name="jobTitle" label="Job title" value={record.jobTitle}/><label>Status<select name="status" defaultValue={record.status||'Applied'}>{statuses.map(s=><option key={s}>{s}</option>)}</select></label>
- <Field name="submittedOn" label="Submission date (optional for Saved)" type="date" value={record.submittedOn} required={false}/>
- {['location','reference','notes'].map(k=><Field key={k} name={k} label={k} value={record[k]} required={false}/>)}
- <button>Save</button><button type="button" onClick={()=>set('workspace')}>Cancel</button>
- {events.map(e=><p key={e.revision}>{e.event} · {e.status} · {new Date(e.changed_at).toLocaleString()}</p>)}</form>}
+ </Pipeline>}
  </main>
 }
 createRoot(document.getElementById('root')).render(<Workspace/>)

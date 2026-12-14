@@ -306,4 +306,100 @@ class AccountTest {
   http.perform(get("/api/v1/me").session(second)).andExpect(status().isUnauthorized());
   http.perform(get("/api/v1/me").session(other)).andExpect(status().isOk());
  }
+ @Autowired Applications pipeline;
+ private String application(MockHttpSession s,String body)throws Exception {
+  var result=http.perform(post("/api/v1/applications").session(s).with(csrf()).contentType("application/json").content(body))
+   .andExpect(status().isCreated()).andReturn();
+  return json.readTree(result.getResponse().getContentAsString()).get("id").asText();
+ }
+ @Test void pipelineFiltersAndOwnership()throws Exception{
+  var s=member("filter@example.test");
+  var body="""
+   {"companyName":"Cedar","jobTitle":"Java Developer","status":"Applied","reference":"x-1",
+   "submittedOn":"2026-11-11","description":"Write APIs","requiredSkills":"SQL, JDBC","tags":"campus",
+   "deadline":"2026-12-30","priority":"High","location":"Hyderabad","workMode":"Hybrid","resumeVersion":"Java v2",
+   "salaryMin":200000,"salaryMax":450000,"source":"Referral","rating":4,"recruiterEmail":"test@example.test"}
+   """;
+  application(s,body);
+  application(s,body.replace("Java Developer","Analyst").replace("x-1","x-2").replace("High","Low"));
+  http.perform(get("/api/v1/applications").session(s).param("priority","High").param("q","jdbc")
+    .param("source","ref").param("from","2026-11-01").param("sort","deadline").param("workMode","Hybrid"))
+   .andExpect(status().isOk()).andExpect(header().string("X-Total-Count","1"))
+   .andExpect(jsonPath("$[0].companyName").value("Cedar")).andExpect(jsonPath("$[0].currency").value("INR"))
+   .andExpect(jsonPath("$[0].resumeVersion").value("Java v2"));
+  http.perform(get("/api/v1/applications").session(s).param("limit","1").param("sort","priority").param("offset","1"))
+   .andExpect(header().string("X-Total-Count","2")).andExpect(jsonPath("$[0].priority").value("Low"));
+  http.perform(get("/api/v1/applications").session(s).param("q","%")).andExpect(jsonPath("$.length()").value(0));
+  http.perform(post("/api/v1/applications").session(s).with(csrf()).param("confirmDuplicate","true")
+    .contentType("application/json").content(body.replace("Cedar","cedar"))).andExpect(status().isConflict())
+    .andExpect(jsonPath("$.code").value("DUPLICATE_REFERENCE"));
+  for(String invalid:java.util.List.of(body.replace("450000","2"),body.replace("Write APIs","test").replace("\"description\"","\"postingUrl\""))){
+   http.perform(post("/api/v1/applications").session(s).with(csrf()).contentType("application/json").content(invalid)).andExpect(status().isBadRequest());
+  }
+  var other=member("filter-other@example.test");
+  http.perform(get("/api/v1/resume-versions").session(other)).andExpect(jsonPath("$.length()").value(0));
+ }
+
+ @Test void dashboardCountsHistoricalMilestonesOnce()throws Exception{
+  var s=member("insight@example.test");
+  String body="""
+   {"companyName":"North","jobTitle":"Engineer","status":"Saved"}
+   """;
+  application(s,body);
+  http.perform(post("/api/v1/me/samples").session(s).with(csrf())).andExpect(status().isNoContent());
+  http.perform(get("/api/v1/dashboard").session(s)).andExpect(status().isOk())
+    .andExpect(jsonPath("$.submitted").value(0)).andExpect(jsonPath("$.success").value(org.hamcrest.Matchers.nullValue()));
+  String id=application(s,body.replace("Engineer","Developer").replace("Saved","Applied"));
+  String draft=body.replace("Engineer","Developer");
+  int revision=1;
+  for(String next:java.util.List.of("Interview","HR Discussion","Interview","Offer Received","Offer Accepted","On Hold")){
+   http.perform(put("/api/v1/applications/"+id).session(s).with(csrf()).header("If-Match",revision++)
+    .contentType("application/json").content(draft.replace("Saved",next))).andExpect(status().isOk());
+  }
+  application(s,body.replace("Engineer","Designer").replace("Saved","Interview"));
+  application(s,body.replace("Engineer","Analyst").replace("Saved","Rejected"));
+  http.perform(get("/api/v1/dashboard").session(s)).andExpect(jsonPath("$.submitted").value(3))
+   .andExpect(jsonPath("$.success").value(33.3)).andExpect(jsonPath("$.interviewRate").value(66.7))
+   .andExpect(jsonPath("$.offerRate").value(50.0)).andExpect(jsonPath("$.weekly").value(3))
+   .andExpect(jsonPath("$.daily[6].total").value(3)).andExpect(jsonPath("$.monthly[5].total").value(3));
+  http.perform(get("/api/v1/applications/"+id+"/history").session(s))
+    .andExpect(jsonPath("$[0].previous_status").value("Offer Accepted")).andExpect(jsonPath("$[0].changed_fields").value("status"));
+ }
+
+ @Test void expireTrashAndHistory()throws Exception{
+  var s=member("trash@example.test");
+  for(int days:new int[]{29,30}){
+   var id=application(s,"{\"companyName\":\"Sky\",\"jobTitle\":\"Role"+days+"\",\"status\":\"Applied\"}");
+   http.perform(delete("/api/v1/applications/"+id).session(s).with(csrf())).andExpect(status().isNoContent());
+   var uuid=java.util.UUID.fromString(id);
+   db.update("update applications set deleted_at=? where id=?",java.time.OffsetDateTime.now().minusDays(days),uuid);
+   http.perform(post("/api/v1/trash/"+id+"/restore").session(s).with(csrf())).andExpect(status().is(days==29?200:404));
+   pipeline.purgeExpired();
+   if(days==30)org.junit.jupiter.api.Assertions.assertEquals(0,db.queryForObject("select count(*) from application_history where application_id=?",Integer.class,uuid));
+  }
+ }
+
+ private org.springframework.test.web.servlet.ResultActions upload(MockHttpSession s,byte[] csv,String request,boolean preview)throws Exception{
+  return http.perform(multipart("/api/v1/applications/import").file("file",csv).with(csrf()).session(s)
+    .param("dryRun",String.valueOf(preview)).header("Idempotency-Key",request));
+ }
+ @Test void csvRoundTripAndAtomicity()throws Exception{
+  var s=member("csv@example.test");
+  String key=java.util.UUID.randomUUID().toString();
+  String header="companyName,jobTitle,status,notes,recruiterPhone\r\n";
+  String first="\"Sky, Labs\",Engineer,Applied,\"=SUM(2,3)\\nline two\",+919999999999\r\n".replace("\\n","\n");
+  String invalid=header+first+"North,Bad,Unknown,,\r\n";
+  upload(s,invalid.getBytes(),key,false).andExpect(status().isOk()).andExpect(jsonPath("$.errors.length()").value(1));
+  upload(s,(header+first).getBytes(),key,true).andExpect(jsonPath("$.imported").value(0));
+  http.perform(get("/api/v1/applications").session(s)).andExpect(jsonPath("$.length()").value(0));
+  for(int i=0;i<2;i++)upload(s,(header+first).getBytes(),key,false).andExpect(jsonPath("$.imported").value(1));
+  upload(s,invalid.getBytes(),key,false).andExpect(status().isConflict());
+  var file=http.perform(get("/api/v1/applications/export").session(s)).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+  org.junit.jupiter.api.Assertions.assertTrue(new String(file).contains("'=SUM"));
+  var other=member("csv-other@example.test");
+  upload(other,file,key,false).andExpect(jsonPath("$.imported").value(1));
+  http.perform(get("/api/v1/applications").session(other)).andExpect(jsonPath("$.length()").value(1))
+   .andExpect(jsonPath("$[0].companyName").value("Sky, Labs")).andExpect(jsonPath("$[0].notes").value("=SUM(2,3)\nline two"))
+   .andExpect(jsonPath("$[0].recruiterPhone").value("+919999999999"));
+ }
 }

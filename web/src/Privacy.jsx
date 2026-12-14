@@ -53,7 +53,7 @@ export function Alerts({alerts,dismiss,review,timezone}){
 export function Tour({finish}){
  const [n,step]=useState(0)
  const tips=[
-  ['Track a role','Choose Add application to save a listing or record a submission. Open Edit & view timeline to change status and review past updates.'],
+  ['Track a role','Choose Add application to save a listing or record a submission. Select a job title to edit the record or open its Timeline.'],
   ['Find your records','Search by company or job title. The recycle bin keeps deleted applications available for 30 days.'],
   ['Protect your account','Use Security to set up an authenticator, Sessions to review logins, and Privacy to download your data.']
  ]

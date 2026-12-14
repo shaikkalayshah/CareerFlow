@@ -28,7 +28,18 @@ Example creation body {"companyName":"Cedar Kite Labs","jobTitle":"Backend Assoc
 
 The routes above are the target. The current client uses GET /api/v1/csrf before writes. Send the returned token using headerName and retain the session cookie. POST /api/v1/auth/register accepts name, email and password as JSON and returns 201. Login is POST form-urlencoded email and password to /api/v1/auth/login. Logout is POST /api/v1/auth/logout. Both return 204 on success. GET and PUT /api/v1/me read and replace onboarding fields name, skills, preferredRole, weeklyGoal, timezone and currency.
 
-GET /api/v1/applications accepts q, offset, limit and trash. POST accepts companyName, jobTitle, status, reference, submittedOn (ISO date required except Saved), location and notes. Use confirmDuplicate=true for an intentional similar title. GET and DELETE /api/v1/applications/{id} retrieve or recycle a record. PUT there replaces the body and requires the integer revision as If-Match. GET /api/v1/applications/{id}/history returns ordered status events. POST /api/v1/trash/{id}/restore requires deletion less than 30 days ago. Permanent cleanup is pending. GET /health/live checks process liveness.
+### Applications in the signed-in pilot
+
+All paths below use /api/v1 and the authenticated owner's scope. See [tracker guide](../docs/pipeline.md) for date and metric semantics.
+
+- GET /applications returns an array and X-Total-Count. Use offset (default 0), limit (1–100, default 50), q, status, priority, workMode, source, from, to, trash and sort (recent, newest, oldest, company, deadline, followUp, priority or salary).
+- POST /applications creates a record. GET /applications/{id} reads it. PUT /applications/{id} replaces editable fields with integer If-Match revision. A stale write returns 412. On 409 SIMILAR_ROLE retry with confirmDuplicate=true after confirmation. DUPLICATE_REFERENCE cannot be overridden.
+- Required fields are companyName, jobTitle and status. Optional fields are reference, submittedOn, location, notes, description, requiredSkills, postingUrl, companyWebsite, deadline, workMode, employmentType, experience, salaryMin, salaryMax, currency, recruiterName, recruiterEmail, recruiterPhone, source, resumeVersion, priority, followUp, rating and tags. Use ISO dates, annual decimals and integer ratings from 1 to 5. GET /resume-versions lists labels.
+- GET /applications/{id}/history returns event, status, revision, changed_at, previous_status and changed_fields newest first. DELETE /applications/{id} accepts optional If-Match. POST /trash/{id}/restore works for less than 30 days. Hourly cleanup removes expired rows and import receipts.
+- GET /applications/export accepts list filters and streams CSV. POST /applications/import accepts multipart file with UTF-8 headers matching editable field names, up to 1 MiB and 500 rows. Preview defaults to dryRun=true. Submit dryRun=false with UUID Idempotency-Key and confirmDuplicate=true only for approved warnings. Inspect rows, imported, errors and warnings. An identical retry replays the receipt. Reusing its key with different contents returns 409.
+- GET /dashboard returns submitted, active, interviewed, offers, shortlisted, selected, rejected, success, interviewRate, offerRate, weekly, goal, progress, today, statuses, activity, due, daily and monthly. Rates are nullable percentages.
+
+GET /health/live checks process liveness.
 
 ### Account access update (V3)
 

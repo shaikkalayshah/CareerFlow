@@ -55,10 +55,13 @@ class AccountPreferences {
   data.put("profile",profiles.me(p));
   data.put("account",db.queryForMap("select account_state,created_at,verified_at from users where id=?",id));
   data.put("applications",db.queryForList("""
-    select id,company,title,status,reference_code,submitted_on,location,notes,revision,modified_at,deleted_at,sample
+    select id,company,title,status,reference_code,submitted_on,location,notes,revision,modified_at,deleted_at,sample,description,required_skills,posting_url,company_website,deadline,work_mode,
+    employment_type,experience,salary_min,salary_max,currency,recruiter_name,recruiter_email,recruiter_phone,
+    application_source,resume_version,priority,follow_up,rating,tags
     from applications where user_id=? order by modified_at
     """,id));
-  data.put("history",db.queryForList("select application_id,revision,status,event,changed_at from application_history where user_id=? order by changed_at",id));
+  data.put("history",db.queryForList("select application_id,revision,status,event,previous_status,changed_fields,changed_at from application_history where user_id=? order by changed_at",id));
+  data.put("resumeVersions",db.queryForList("select label,created_at from resume_versions where user_id=?",id));
   data.put("providers",db.queryForList("select provider,subject from oauth_accounts where user_id=?",id));
   data.put("sessions",db.queryForList("select started_at,expires_at,remembered from sessions where user_id=? and pending=false",id));
   data.put("alerts",db.queryForList("select created_at,read_at from login_alerts where user_id=?",id));

@@ -7,6 +7,10 @@ AI-powered career management platform built with React, Java Spring Boot and Pos
 **Development pilot • 13 December 2026**
 The hosted demo uses fictional records and resets on reload. This package contains the separate React account client and Spring Boot service under development. The demo never connects to this database. Use fictional information only.
 
+## Signed-in application tracker
+
+The [tracker guide](docs/pipeline.md) covers the dashboard, weekly goal, 15-stage board, list and table, duplicate handling, CSV transfers and 30-day recovery. See the [REST contract](api/contracts.md#implemented-development-subset) for integration details. The signed-in service runs locally. The public demo continues to use its own fixtures.
+
 ## Public demo source
 
 The `demo/` directory contains the standalone React dashboard. From that directory run `npm ci`, `node --test src/model.test.mjs`, then `npm run build`. Run `npm exec vite` to explore locally. The separate `web/` directory is the account client for the Spring Boot service.
@@ -63,7 +67,7 @@ The public React build passed five Node model tests. A Chrome check added a role
 
 The private client has not had an end-to-end browser test. No public account service is deployed. BCrypt, CSRF, principal-scoped JDBC queries, secure cookie defaults and an idle timeout are present. Development accounts require verification. Production email delivery, live provider validation, authenticator browser testing, shared session storage, distributed throttling, admin authorization, purge jobs and row policies remain release blockers.
 
-The hosted dashboard uses a fictional fixture of 48 applications. Its visual sparklines are illustrative. The sample charts and totals use browser dates. It offers a single scheduled round per record, local keyword matching, practice prompts, sample listings, offer records and offline templates. Full multi-round scheduling, private PDFs, live feeds, real AI, voice, notifications, weighted offer comparison, advanced metrics, complete data fields, import, background tasks, PWA, admin, backups, production hosting and full QA remain incomplete. No uptime, free capacity, compliance or security guarantee is made.
+The hosted dashboard uses a fictional fixture of 48 applications. Its visual sparklines are illustrative. The sample charts and totals use browser dates. It offers a single scheduled round per record, local keyword matching, practice prompts, sample listings, offer records and offline templates. Full multi-round scheduling, private PDFs, live feeds, real AI, voice, notifications, weighted offer comparison, advanced metrics, full automation, PWA, admin, backups, production hosting and full QA remain incomplete. No uptime, free capacity, compliance or security guarantee is made.
 
 ## Approved pilot architecture
 

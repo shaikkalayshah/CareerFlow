@@ -5,6 +5,15 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ephemeral-test-only
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -21,3 +30,19 @@ jobs:
       - run: cp -R web/dist server/src/main/resources/static
       - run: mvn -B verify
         working-directory: server
+      - name: Exercise the signed-in workspace in Chromium
+        env:
+          JDBC_URL: jdbc:postgresql://127.0.0.1:5432/postgres
+          DB_USER: postgres
+          DB_PASSWORD: ephemeral-test-only
+        run: |
+          python -m venv "$RUNNER_TEMP/browser"
+          source "$RUNNER_TEMP/browser/bin/activate"
+          pip install playwright==1.55.0
+          python -m playwright install chromium --only-shell
+          export TEST_MAILBOX="$RUNNER_TEMP/test-home/.careerflow/mail"
+          java -Duser.home="$RUNNER_TEMP/test-home" -jar server/target/careerflow-0.1.0.jar --spring.profiles.active=local --server.address=127.0.0.1 --server.servlet.session.cookie.secure=false &
+          server_pid=$!
+          trap 'kill "$server_pid" || true' EXIT
+          curl -fsS --retry 20 --retry-delay 2 --retry-connrefused http://127.0.0.1:8080/health/live
+          python tests/pipeline_browser.py
