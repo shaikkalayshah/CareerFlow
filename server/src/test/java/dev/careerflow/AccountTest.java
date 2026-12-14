@@ -689,4 +689,41 @@ class AccountTest {
   http.perform(delete("/api/v1/applications/"+app).session(s).with(csrf())).andExpect(status().isNoContent());
   http.perform(get("/api/v1/analytics").session(s)).andExpect(jsonPath("$.total.offers").value(0));
  }
+ @Autowired Assistant assistant;
+ private static final String GUIDE="/api/v1/assistant";
+ private String key(){return java.util.UUID.randomUUID().toString();}
+ private org.springframework.test.web.servlet.ResultActions coach(MockHttpSession s,String id,String body)throws Exception{
+  return http.perform(post(GUIDE).session(s).with(csrf()).header("Idempotency-Key",id).contentType("application/json").content(body));
+ }
+ @Test void assistantConsentScopeAndReplay()throws Exception{
+  var s=member("guide@example.test");var other=member("secondguide@example.test");
+  var app=application(s,"{\"companyName\":\"Cedar\",\"jobTitle\":\"Dev\",\"status\":\"Applied\",\"requiredSkills\":\"Java, SQL\"}");
+  var id=key();
+  String request="{\"task\":\"cover\",\"prompt\":\"\",\"applicationId\":\""+app+"\",\"useProfile\":true,\"useMetrics\":true,\"consent\":true}";
+  coach(s,id,request.replace("true}","false}")).andExpect(status().isForbidden());
+  coach(other,id,request).andExpect(status().isNotFound());
+  http.perform(post(GUIDE).session(s).contentType("application/json").content(request)).andExpect(status().isForbidden());
+  for(int i=0;i<2;i++)coach(s,id,request).andExpect(status().isOk()).andExpect(jsonPath("$.reply").value(org.hamcrest.Matchers.containsString("Dev position at Cedar")));
+  coach(s,id,request.replace("cover","gap")).andExpect(status().isConflict());
+  http.perform(get(GUIDE+"/"+id).session(other)).andExpect(status().isNotFound());
+  http.perform(delete(GUIDE).session(s).with(csrf())).andExpect(status().isNoContent());
+  coach(s,id,request).andExpect(status().isConflict());
+  http.perform(get(GUIDE).session(s)).andExpect(jsonPath("$.textLeft").value(19)).andExpect(jsonPath("$.items").isEmpty());
+ }
+ @Test void assistantLimitsAndRetention()throws Exception{
+  var s=member("guidepractice@example.test");
+  String id=key(),voice="{\"task\":\"voice\",\"prompt\":\"Java\"}";
+  coach(s,id,voice).andExpect(status().isOk());
+  String response="{\"task\":\"answer\",\"prompt\":\"During a project my goal was clear. I tested the result.\",\"position\":1,\"parentId\":\""+id+"\"}";
+  coach(s,key(),response).andExpect(jsonPath("$.reply").value(org.hamcrest.Matchers.containsString("4/4")));
+  coach(s,key(),response).andExpect(status().isConflict());
+  for(int i=1;i<3;i++)coach(s,key(),voice).andExpect(status().isOk());
+  coach(s,key(),voice).andExpect(status().isTooManyRequests());
+  for(int i=1;i<20;i++)coach(s,key(),voice.replace("voice","roadmap")).andExpect(status().isOk());
+  coach(s,key(),voice.replace("voice","roadmap")).andExpect(status().isTooManyRequests());
+  db.update("update assistant_turns set expires_at=? where request_key=? or parent_id=?",java.time.OffsetDateTime.now().minusDays(1),java.util.UUID.fromString(id),java.util.UUID.fromString(id));
+  http.perform(get(GUIDE+"/"+id).session(s)).andExpect(status().isNotFound());
+  assistant.expire();
+  org.junit.jupiter.api.Assertions.assertEquals(0,db.queryForObject("select count(*) from assistant_turns where request_key=? or parent_id=?",Integer.class,java.util.UUID.fromString(id),java.util.UUID.fromString(id)));
+ }
 }
