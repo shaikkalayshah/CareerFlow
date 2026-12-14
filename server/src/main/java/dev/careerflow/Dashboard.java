@@ -25,7 +25,9 @@ class Dashboard {
   var totals=db.queryForMap("""
     select count(*) as submitted,
     count(case when a.status not in ('Saved','Joined','Rejected','Withdrawn','Offer Declined','No Response') then 1 end) as active,
-    count(case when h.interviewed=1 then 1 end) as interviewed,
+    count(case when h.interviewed=1 or exists (
+      select 1 from interviews i where i.user_id=a.user_id and i.application_id=a.id and i.state='Completed'
+    ) then 1 end) as interviewed,
     count(case when h.offered=1 then 1 end) as offers,
     count(case when h.shortlisted=1 then 1 end) as shortlisted,
     count(case when a.status='Rejected' then 1 end) as rejected,
@@ -49,6 +51,10 @@ class Dashboard {
   result.put("success",percent(offers,submitted));
   result.put("interviewRate",percent(interviewed,submitted));
   result.put("offerRate",percent(offers,interviewed));
+  result.put("upcoming",db.queryForObject("""
+    select count(*) from interviews i join applications a on a.user_id=i.user_id and a.id=i.application_id
+    where i.user_id=? and a.deleted_at is null and a.sample=false and i.starts_at>=current_timestamp and i.state='Scheduled'
+    """,Long.class,id));
   result.put("goal",goal);result.put("today",today);
   result.put("progress",percent(((Number)result.get("weekly")).longValue(),goal));
   result.put("statuses",db.queryForList("""

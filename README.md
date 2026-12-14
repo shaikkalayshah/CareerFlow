@@ -9,6 +9,8 @@ The hosted demo uses fictional records and resets on reload. This package contai
 
 ## Signed-in application tracker
 
+See the [interview guide](docs/interviews.md) for round scheduling, feedback, in-app reminders, ICS downloads and Google Calendar drafts.
+
 The [tracker guide](docs/pipeline.md) covers the dashboard, weekly goal, 15-stage board, list and table, duplicate handling, CSV transfers and 30-day recovery. See the [REST contract](api/contracts.md#implemented-development-subset) for integration details. The signed-in service runs locally. The public demo continues to use its own fixtures.
 
 ## Public demo source

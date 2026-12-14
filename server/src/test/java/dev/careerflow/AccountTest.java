@@ -432,6 +432,7 @@ class AccountTest {
   http.perform(post(base).session(s).with(csrf()).contentType("application/json").content(body.replace("https:","javascript:"))).andExpect(status().isBadRequest());
   http.perform(put(path).session(s).with(csrf()).header("If-Match","1").contentType("application/json").content(body.replace("Scheduled","Completed")))
    .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(2));
+  http.perform(get("/api/v1/dashboard").session(s)).andExpect(jsonPath("$.interviewed").value(1));
   http.perform(delete(path).session(s).with(csrf()).header("If-Match","1")).andExpect(status().isPreconditionFailed());
   http.perform(delete(path).session(other).with(csrf()).header("If-Match","2")).andExpect(status().isNotFound());
   http.perform(delete(path).session(s).with(csrf()).header("If-Match","2")).andExpect(status().isNoContent());

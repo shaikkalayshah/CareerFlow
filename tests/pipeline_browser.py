@@ -1,6 +1,8 @@
 """Run against a dedicated loopback development server with a local test mailbox."""
 import os
 import secrets
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -86,6 +88,37 @@ def exercise(page):
             layout(width)
     click("Dashboard")
     page.get_by_text("100%", exact=True).first.wait_for()
+    click("Interviews")
+    click("Schedule interview")
+    page.get_by_role("button", name="Cedar Kite · Graduate Engineer", exact=False).click()
+    start = datetime.now(ZoneInfo("Asia/Kolkata")) + timedelta(hours=3)
+    fill("startsAt", start.strftime("%Y-%m-%dT%H:%M"))
+    fill("notes", "Private prep")
+    click("Save round")
+    page.get_by_text("Round saved.", exact=True).wait_for()
+    page.get_by_text("1440 min alert").wait_for()
+    click("Dismiss")
+    page.get_by_text("1440 min alert").wait_for(state="hidden")
+    click("Technical interview · Cedar Kite")
+    with page.expect_download() as calendar:
+        page.get_by_text("Download ICS").click()
+    event = calendar.value.path().read_text()
+    assert "BEGIN:VEVENT" in event and "Private prep" not in event
+    click("Cancel")
+    click("Add round")
+    page.locator('[name="kind"]').select_option("HR interview")
+    fill("startsAt", (start + timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M"))
+    click("Save round")
+    click("HR interview · Cedar Kite")
+    page.locator('[name="state"]').select_option("Completed")
+    fill("feedback", "Clear explanation")
+    fill("result", "Passed")
+    click("Save round")
+    page.get_by_text("Result · Passed").wait_for()
+    click("All rounds")
+    page.get_by_text("Interview rounds · 2", exact=True).wait_for()
+    for width in (360, 768, 1366):
+        layout(width)
     assert not errors, errors
 
 

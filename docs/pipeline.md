@@ -13,7 +13,7 @@ Run the signed-in development app using the [local setup](../README.md#run-local
 
 Weekly progress starts Monday in your selected time zone. The activity chart switches between seven days and six calendar months. Rates exclude unsubmitted, sample and recycled applications. History counts each qualifying application once per milestone, even after multiple transitions. Interview and HR Discussion count toward interviews. Offer Received, Offer Accepted, Joined and Offer Declined count toward offers. A direct offer can push offers divided by recorded interviews above 100%. Zero denominators display a dash.
 
-Data refreshes after saves, on focus and every 30 seconds while visible with the editor closed. Select Refresh to update manually. Deadlines and follow-ups are display dates. This release sends no reminders.
+Data refreshes after saves, on focus and every 30 seconds while visible with the editor closed. Select Refresh to update manually. Deadlines and follow-ups are display dates. Interview reminders are covered in the [interview guide](interviews.md).
 
 ## Browser regression check
 

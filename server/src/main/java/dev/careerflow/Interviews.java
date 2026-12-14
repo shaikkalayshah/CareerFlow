@@ -51,10 +51,10 @@ class Interviews {
  }
  @GetMapping
  List<Map<String,Object>> list(Principal p,@RequestParam(required=false) String month,
-   @RequestParam(required=false) UUID applicationId){
+   @RequestParam(required=false) UUID applicationId,@RequestParam(defaultValue="false") boolean personal){
   UUID u=applications.owner(p,false).id();
   if(applicationId!=null)return db.queryForList(SELECT+"and i.application_id=? order by i.starts_at,i.id",u,applicationId);
-  if(month==null)return db.queryForList(SELECT+"and i.starts_at>=current_timestamp and i.state='Scheduled' order by i.starts_at,i.id limit 10",u);
+  if(month==null)return db.queryForList(SELECT+(personal?"and a.sample=false ":"")+"and i.starts_at>=current_timestamp and i.state='Scheduled' order by i.starts_at,i.id limit 10",u);
   try{
    var start=YearMonth.parse(month).atDay(1);
    var z=zone(u);

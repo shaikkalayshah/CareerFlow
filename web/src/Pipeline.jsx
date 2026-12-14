@@ -1,5 +1,6 @@
 import React,{useEffect,useState} from 'react'
-import {LayoutDashboard,BriefcaseBusiness,Trash2,UserRound,ShieldCheck,Monitor,LockKeyhole,Plus,PanelLeft,Menu,RefreshCw} from 'lucide-react'
+import Interviews,{NextInterview,Reminders} from "./Interviews"
+import {CalendarDays,LayoutDashboard,BriefcaseBusiness,Trash2,UserRound,ShieldCheck,Monitor,LockKeyhole,Plus,PanelLeft,Menu,RefreshCw} from 'lucide-react'
 import Overview from './Overview'
 import {Tracker} from './Tracker'
 import ApplicationEditor,{CsvImport} from './ApplicationEditor'
@@ -7,13 +8,15 @@ import {payload} from './pipeline'
 import './pipeline.css'
 
 const links=[
- ['home','Dashboard',LayoutDashboard],['jobs','Applications',BriefcaseBusiness],['bin','Recycle bin',Trash2],
+ ['home','Dashboard',LayoutDashboard],['jobs','Applications',BriefcaseBusiness],['interviews','Interviews',CalendarDays],['bin','Recycle bin',Trash2],
  ['profile','Profile',UserRound],['security','Security',ShieldCheck],['sessions','Sessions',Monitor],['privacy','Privacy',LockKeyhole]
 ]
 export default function Pipeline({me,api,navigate,review,refresh,children}){
  const [page,set]=useState('home'),[start,init]=useState({view:'list'}),[compact,fold]=useState(false),[menu,toggle]=useState(false)
  const [record,edit]=useState(null),[data,show]=useState(null),[tick,bump]=useState(0)
  const [error,warn]=useState(''),[note,tell]=useState('')
+ const [initial,target]=useState(null)
+ function interviews(id){visit('interviews');target(id||null)}
  const reload=()=>bump(n=>n+1)
  const close=()=>edit(null)
  const update=message=>{warn('');tell(message);close();reload()}
@@ -22,10 +25,10 @@ export default function Pipeline({me,api,navigate,review,refresh,children}){
   init({view,status});set('jobs');toggle(false);warn('')
  }
  function visit(id){
-  toggle(false);warn('');tell('')
+  target(null);toggle(false);warn('');tell('')
   if(id==='sessions')review()
   else if(id==='jobs')go('list')
-  else if(id==='home'||id==='bin'){set(id);init({view:'list'})}
+  else if(id==='home'||id==='interviews'||id==='bin'){set(id);init({view:'list'})}
   else navigate(id)
  }
  useEffect(()=>{
@@ -68,13 +71,15 @@ export default function Pipeline({me,api,navigate,review,refresh,children}){
    <div className="spread heading"><h1>{page==='home'?'Welcome, '+me.name.split(' ')[0]:title}</h1>
     <button onClick={()=>edit({status:'Applied',priority:'Medium',currency:me.currency})}><Plus/>Add application</button></div>
    {error&&<p role="alert">{error}</p>}{note&&<p role="status">{note}</p>}
-   {page==='home'?(data?<Overview {...{data,go,me}} profile={()=>navigate('profile')} open={id=>act(async()=>edit(await api('/applications/'+id)))}/>:!error&&<p role="status">Loading dashboard…</p>):
+   <Reminders api={api} zone={me.timezone} refresh={tick+refresh} visit={interviews}/>
+   {page==='home'&&<NextInterview total={data?.upcoming} api={api} zone={me.timezone} refresh={tick+refresh} visit={interviews}/>}
+   {page==='interviews'?<Interviews api={api} zone={me.timezone} initial={initial} refresh={tick+refresh} reload={reload}/>:page==='home'?(data?<Overview {...{data,go,me}} profile={()=>navigate('profile')} open={id=>act(async()=>edit(await api('/applications/'+id)))}/>:!error&&<p role="status">Loading dashboard…</p>):
     <Tracker key={page} api={api} start={start} bin={page==='bin'} refresh={tick+refresh} edit={edit}
      move={(row,status)=>act(()=>save({...row,status},true))} importFile={()=>edit('csv')}
      restore={row=>act(async()=>{await api('/trash/'+row.id+'/restore','POST');update('Application restored.')})}/>}
    {children}
   </div>
-  <nav className="bottom">{buttons.slice(0,3)}</nav>
+  <nav className="bottom">{buttons.slice(0,4)}</nav>
   {record==='csv'?<CsvImport api={api} close={close} done={n=>update(n+' applications imported.')}/>:record&&<ApplicationEditor {...{record,me,api,close,save,remove}}/>}
  </div>
 }

@@ -1,0 +1,15 @@
+.shell .next-round,.shell .remind,.round-tools{margin-bottom:16px}
+.shell .next-round{background:var(--soft);border-color:transparent}
+.shell .remind{background:var(--warn)}
+.agenda{display:grid;grid-template-columns:minmax(295px,2fr) minmax(0,3fr);gap:16px;align-items:start}
+.agenda.solo{grid-template-columns:minmax(0,1fr)}
+.dates{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center;margin:20px 0}
+.shell .dates button{position:relative;background:var(--page);color:var(--ink);min-height:44px;padding:4px}
+.shell .dates button:hover,.dates button[aria-current=date]{border-color:var(--brand)}
+.shell .dates button[aria-pressed=true]{background:#00684e;color:white}
+.dates b{position:absolute;right:0;top:-3px;border-radius:10px;min-width:15px;font-size:10px;color:#114539;background:#96efcd}
+.round{border-top:1px solid var(--stroke);padding:18px 0 6px;margin-top:12px}
+.round nav{margin-top:9px;gap:16px}
+.pick{padding:20px}
+@media(max-width:940px){.agenda{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:480px){.round-tools .switches button{padding:8px!important}.shell .bottom button{font-size:.69rem;padding:6px 3px}}
