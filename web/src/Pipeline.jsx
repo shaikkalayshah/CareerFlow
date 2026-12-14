@@ -2,7 +2,9 @@ import React,{useEffect,useState} from 'react'
 import Interviews,{NextInterview,Reminders} from "./Interviews"
 import Discovery,{DailyJobs} from "./Discovery"
 import Preparation,{PrepWidget} from "./Preparation"
-import {GraduationCap,Compass,FileText,CalendarDays,LayoutDashboard,BriefcaseBusiness,Trash2,UserRound,ShieldCheck,Monitor,LockKeyhole,Plus,PanelLeft,Menu,RefreshCw} from 'lucide-react'
+import Offers from "./Offers"
+import Analytics from "./Analytics"
+import {ChartColumn,Gift,GraduationCap,Compass,FileText,CalendarDays,LayoutDashboard,BriefcaseBusiness,Trash2,UserRound,ShieldCheck,Monitor,LockKeyhole,Plus,PanelLeft,Menu,RefreshCw} from 'lucide-react'
 import Resumes from './Resumes'
 import Overview from './Overview'
 import {Tracker} from './Tracker'
@@ -12,7 +14,7 @@ import './pipeline.css'
 
 const links=[
  ['home','Dashboard',LayoutDashboard],['jobs','Applications',BriefcaseBusiness],['interviews','Interviews',CalendarDays],['bin','Recycle bin',Trash2],
- ['discover','Find jobs',Compass],['resumes','Resumes',FileText],['prep','Preparation',GraduationCap],['profile','Profile',UserRound],['security','Security',ShieldCheck],['sessions','Sessions',Monitor],['privacy','Privacy',LockKeyhole]
+ ['discover','Find jobs',Compass],['resumes','Resumes',FileText],['prep','Preparation',GraduationCap],['offers','Offers',Gift],['analytics','Analytics',ChartColumn],['profile','Profile',UserRound],['security','Security',ShieldCheck],['sessions','Sessions',Monitor],['privacy','Privacy',LockKeyhole]
 ]
 export default function Pipeline({me,api,navigate,review,refresh,children}){
  const [page,set]=useState('home'),[start,init]=useState({view:'list'}),[compact,fold]=useState(false),[menu,toggle]=useState(false)
@@ -33,7 +35,7 @@ export default function Pipeline({me,api,navigate,review,refresh,children}){
   target(null);toggle(false);warn('');tell('')
   if(id==='sessions')review()
   else if(id==='jobs')go('list')
-  else if(id==='home'||id==='interviews'||id==='discover'||id==='prep'||id==='resumes'||id==='bin'){set(id);init({view:'list'})}
+  else if(['home','interviews','discover','prep','resumes','bin','offers','analytics'].includes(id)){set(id);init({view:'list'})}
   else navigate(id)
  }
  useEffect(()=>{
@@ -79,7 +81,9 @@ export default function Pipeline({me,api,navigate,review,refresh,children}){
    <Reminders api={api} zone={me.timezone} refresh={tick+refresh} visit={interviews}/>
    {page==='home'&&<NextInterview total={data?.upcoming} api={api} zone={me.timezone} refresh={tick+refresh} visit={interviews}/>}
    {page==='home'&&score&&<section className="next-round spread"><h2>Estimated keyword alignment · {score.label}</h2><strong>{score.value}%</strong><button className="secondary" onClick={()=>visit('resumes')}>View resumes</button></section>}
-   {page==='prep'?<Preparation {...{api,me,reload}} refresh={tick+refresh}/>:page==='discover'?<Discovery {...{api,me,initial,reload}} track={edit} refresh={tick+refresh}/>:page==='resumes'?<Resumes report={report} api={api} me={me} refresh={tick+refresh} reload={reload}/>:page==='interviews'?<Interviews api={api} zone={me.timezone} initial={initial} refresh={tick+refresh} reload={reload}/>:page==='home'?(data?<Overview {...{data,go,me}} profile={()=>navigate('profile')} open={id=>act(async()=>edit(await api('/applications/'+id)))}/>:!error&&<p role="status">Loading dashboard…</p>):
+   {page==='offers'?<Offers {...{api,me,reload}} refresh={tick+refresh}/>:
+    page==='analytics'?<Analytics api={api} refresh={tick+refresh} profile={()=>navigate('profile')}/>:
+    page==='prep'?<Preparation {...{api,me,reload}} refresh={tick+refresh}/>:page==='discover'?<Discovery {...{api,me,initial,reload}} track={edit} refresh={tick+refresh}/>:page==='resumes'?<Resumes report={report} api={api} me={me} refresh={tick+refresh} reload={reload}/>:page==='interviews'?<Interviews api={api} zone={me.timezone} initial={initial} refresh={tick+refresh} reload={reload}/>:page==='home'?(data?<Overview analytics={()=>visit("analytics")} {...{data,go,me}} profile={()=>navigate('profile')} open={id=>act(async()=>edit(await api('/applications/'+id)))}/>:!error&&<p role="status">Loading dashboard…</p>):
     <Tracker key={page} api={api} start={start} bin={page==='bin'} refresh={tick+refresh} edit={edit}
      move={(row,status)=>act(()=>save({...row,status},true))} importFile={()=>edit('csv')}
      restore={row=>act(async()=>{await api('/trash/'+row.id+'/restore','POST');update('Application restored.')})}/>}

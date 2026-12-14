@@ -39,7 +39,7 @@ function Goal({data,edit}){
   </svg>
  </section>
 }
-export default function Overview({data,me,go,open,profile}){
+export default function Overview({data,me,go,open,profile,analytics}){
  const counts=[['Submitted',data.submitted,BriefcaseBusiness],['Active',data.active,Activity],['Reached interview',data.interviewed,MessagesSquare],['Offers received',data.offers,Gift]]
  const rates=[['Application success',data.success],['Interview conversion',data.interviewRate],['Offer conversion',data.offerRate]]
  return <>
@@ -63,7 +63,7 @@ export default function Overview({data,me,go,open,profile}){
     {!data.statuses.length&&<p>No applications yet.</p>}
     {data.statuses.map(r=><button key={r.status} className="feed" onClick={()=>go('list',r.status)}><Status value={r.status}/><b>{r.total}</b></button>)}
    </section>
-   <section className="span2"><h2>Application outcomes</h2>
+   <section className="span2"><div className="spread"><h2>Application outcomes</h2><button className="text-link" onClick={analytics}>Detailed analytics<ChevronRight/></button></div>
     <div className="outcomes">{rates.map(([title,n])=><div key={title}><small>{title}</small><b>{n==null?'—':n+'%'}</b></div>)}</div>
     <div className="outcomes">{[['Shortlisted',data.shortlisted],['Selected',data.selected],['Rejected',data.rejected]].map(([title,n])=><div key={title}><small>{title}</small><b>{n}</b></div>)}</div>
     <p>Each application counts once per milestone. A dash means no qualifying applications. Sample and recycled records are excluded.</p>

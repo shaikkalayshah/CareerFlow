@@ -9,6 +9,8 @@ The hosted demo uses fictional records and resets on reload. This package contai
 
 ## Signed-in application tracker
 
+See the [offer and analytics guide](docs/offers.md) for CTC and LPA entry, take-home estimates, weighted comparisons, first-response dates and conversion metrics.
+
 Use the [interview preparation guide](docs/preparation.md) for role tracks, private answer review, graded aptitude tests and progress.
 
 The [job discovery guide](docs/discovery.md) covers matching, saved jobs, reporting and daily alerts. Set JOBICY_ENABLED=true for the public Jobicy remote feed or JOBS_DEMO=true for offline fixtures. Leave both unset to disable refresh.
@@ -75,7 +77,7 @@ The public React build passed five Node model tests. A Chrome check added a role
 
 The private client has not had an end-to-end browser test. No public account service is deployed. BCrypt, CSRF, principal-scoped JDBC queries, secure cookie defaults and an idle timeout are present. Development accounts require verification. Production email delivery, live provider validation, authenticator browser testing, shared session storage, distributed throttling, admin authorization, purge jobs and row policies remain release blockers.
 
-The hosted dashboard uses a fictional fixture of 48 applications. Its visual sparklines are illustrative. The sample charts and totals use browser dates. It offers a single scheduled round per record, local keyword matching, practice prompts, sample listings, offer records and offline templates. Production feed monitoring, real AI, voice, notifications, weighted offer comparison, advanced metrics, full automation, PWA, admin, backups, production hosting and full QA remain incomplete. No uptime, free capacity, compliance or security guarantee is made.
+The hosted dashboard uses a fictional fixture of 48 applications. Its visual sparklines are illustrative. The sample charts and totals use browser dates. It offers a single scheduled round per record, local keyword matching, practice prompts, sample listings, offer records and offline templates. Production feed monitoring, real AI, voice, notification delivery, full automation, PWA, admin, backups, production hosting and full QA remain incomplete. No uptime, free capacity, compliance or security guarantee is made.
 
 ## Approved pilot architecture
 

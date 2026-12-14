@@ -33,6 +33,7 @@ export default function ApplicationEditor({record,me,api,close,save,remove}){
   e.preventDefault()
   const row=payload(form)
   if(!row.companyName||!row.jobTitle){warn('Enter a company and job title.');return}
+  if(row.firstResponseOn&&(!row.submittedOn||row.firstResponseOn<row.submittedOn)){warn('Enter an application date on or before the first response.');return}
   if(row.salaryMin!=null&&row.salaryMax!=null&&Number(row.salaryMin)>Number(row.salaryMax)){warn('Maximum salary must be at least the minimum.');return}
   act(()=>save({...row,id:record.id,revision:record.revision}))
  }

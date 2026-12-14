@@ -13,7 +13,7 @@ export const groups=[
  ]],
  ['Dates and resume',[
   ['submittedOn','Application date','date'],['deadline','Application deadline','date'],
-  ['followUp','Follow-up date','date'],['resumeVersion','Resume version label','text',120]
+  ['followUp','Follow-up date','date'],['resumeVersion','Resume version label','text',120],['firstResponseOn','First employer response','date']
  ]],
  ['Salary and recruiter',[
   ['salaryMin','Minimum annual salary','number'],['salaryMax','Maximum annual salary','number'],

@@ -18,7 +18,7 @@ test('board drop and keyboard selector request the same transition',async()=>{
 })
 test('replacement bodies include editable fields and omit server metadata',()=>{
  const body=payload({...row,notes:' note ',sample:true,rating:'4'})
- expect(Object.keys(body)).toHaveLength(27)
+ expect(Object.keys(body)).toHaveLength(28)
  expect(body).toMatchObject({rating:4,notes:'note',resumeVersion:null,priority:'High'})
  for(const k of ['id','sample','revision'])expect(body).not.toHaveProperty(k)
 })
