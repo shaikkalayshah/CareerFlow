@@ -1,0 +1,11 @@
+.shell .vault{background:var(--soft);color:var(--brand);border-color:transparent}
+.shell .resume-group,.shell .resume-empty{margin-top:16px}
+.resume-group article{margin-top:14px;padding:15px 0;border-top:1px solid var(--stroke)}
+.resume-group nav{margin-top:16px}
+.resume-group .icon{margin-left:auto;color:var(--alert)}
+.resume-empty{text-align:center;display:grid;justify-items:center}
+.pdf-view{background:var(--page);padding:16px}
+.pdf-view nav{justify-content:center;margin-bottom:14px}
+.pdf-view img{width:100%;display:block;box-shadow:0 4px 16px #112d3a14}
+.alignment{background:var(--soft);padding:20px;border-radius:14px}
+.alignment strong{font-size:1.55rem;color:var(--brand)}

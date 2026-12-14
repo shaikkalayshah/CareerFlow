@@ -8,7 +8,7 @@ main.workspace{max-width:1600px;padding:18px clamp(14px,3vw,44px);font-size:.91r
 .shell aside{position:sticky;top:12px;display:grid;gap:5px;padding:10px 0}
 .shell aside button,.shell .icon,.shell .bottom button,.shell .text-link,.shell .role,.shell .feed,.switches button,.goal button{background:transparent;color:inherit;border:0}
 .shell aside button{justify-content:flex-start;gap:12px;min-height:44px}
-.shell aside button:nth-child(6){margin-top:28px}
+.shell aside button:nth-child(7){margin-top:28px}
 .shell button[aria-current],.shell aside button:hover,.shell .icon:hover,.shell button.feed:hover{background:var(--soft);color:var(--brand)}
 .shell.compact{grid-template-columns:48px minmax(0,1fr)}
 .compact aside span,.shell .bottom,.shell .mobile{display:none}
@@ -104,7 +104,7 @@ main.workspace{max-width:1600px;padding:18px clamp(14px,3vw,44px);font-size:.91r
  .shell aside{display:none}
  .shell.expanded aside{display:grid;position:static;grid-template-columns:1fr 1fr}
  .shell.expanded aside span{display:block}
- .shell aside button:nth-child(6){margin:0}
+ .shell aside button:nth-child(7){margin:0}
  .shell .mobile,.shell .bottom{display:flex}
  .shell .bottom{position:fixed;inset:auto 0 0;z-index:2;background:var(--paper);border-top:1px solid var(--stroke);padding:6px 0 calc(6px + env(safe-area-inset-bottom));justify-content:space-evenly;gap:2px}
  .shell .bottom button{flex-direction:column;font-size:.75rem;gap:4px;padding:7px}

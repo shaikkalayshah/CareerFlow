@@ -58,7 +58,7 @@ class Resumes {
     throw fail(HttpStatus.INSUFFICIENT_STORAGE);
   if(db.queryForObject("select count(*) from resume_files where user_id=? and label=?",Integer.class,owner,label)>0)
    throw fail(HttpStatus.CONFLICT);
-  if(db.queryForObject("select count(*) from resume_versions where user_id=? and label=?",Integer.class,owner)==0)
+  if(db.queryForObject("select count(*) from resume_versions where user_id=? and label=?",Integer.class,owner,label)==0)
    db.update("insert into resume_versions(user_id,label) values(?,?)",owner,label);
   if(db.update("update resume_series set last_version=last_version+1 where user_id=? and collection_name=?",owner,collection)==0)
    db.update("insert into resume_series(user_id,collection_name,last_version) values(?,?,1)",owner,collection);

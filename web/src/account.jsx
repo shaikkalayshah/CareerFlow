@@ -20,10 +20,10 @@ async function api(route,method='GET',payload,revision,extra){
  const response=await fetch('/api/v1'+route,{method,headers,body:multipart?payload:login?new URLSearchParams(payload):JSON.stringify(payload),cache:'no-store'})
  if(login&&response.status===202)return {challenge:true}
  if(!response.ok){
-  if(response.status===401&&/^\/(applications|interviews|dashboard|trash|resume-versions)/.test(route))location.reload()
+  if(response.status===401&&/^\/(applications|interviews|dashboard|trash|resumes|resume-versions)/.test(route))location.reload()
   const code=response.status===409?(await response.json().catch(()=>null))?.code:null
   const error=new Error(code==='DUPLICATE_REFERENCE'?'This company and reference ID already exist. Check the recycle bin too.': ({400:['/auth/reset','/auth/verify'].includes(route)?'Check your code and any new password. Request a fresh code if yours has expired.':'Check the required fields and dates.',429:'Too many attempts. Wait one minute before trying again.',503:'This service is unavailable. Check the server configuration.',401:route==='/sessions/challenge'?'Code invalid, expired or already used. Try a fresh code or sign in again.':'Check your password and any required code.',403:'Session expired. Reload the page.',404:'This record is unavailable.',409:'A matching record already exists.',412:'A newer version is available. Reload before editing.'})[response.status]||'Request failed. Try again.')
-  error.code=code
+  error.code=code;error.status=response.status
   throw error
  }
  const text=await response.text()

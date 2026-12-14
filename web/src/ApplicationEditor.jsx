@@ -61,7 +61,7 @@ export default function ApplicationEditor({record,me,api,close,save,remove}){
    <datalist id="employment">{['Full-time','Part-time','Internship','Contract','Freelance'].map(v=><option key={v} value={v}/>)}</datalist>
    <datalist id="sources">{['LinkedIn','Company careers','Naukri','Referral','Campus','Indeed'].map(v=><option key={v} value={v}/>)}</datalist>
    {groups.map(([name,items],index)=><fieldset key={name}><legend>{name}</legend><div className="pair">{items.map(field)}</div>
-    {index===1&&<small>For submitted roles, a blank application date keeps the original date or uses today. Resume labels track versions without uploading files.</small>}</fieldset>)}
+    {index===1&&<small>For submitted roles, a blank application date keeps the original date or uses today. Choose an existing version label to link its PDF, or enter a new label to attach a file later in Resumes.</small>}</fieldset>)}
    <div className="dialog-actions">{error&&<p role="alert">{error}</p>}<nav>
     {record.id&&<button className="secondary" type="button" disabled={busy} onClick={()=>act(()=>remove(record))}><Trash2/>Delete</button>}
     <button type="button" className="secondary" disabled={busy} onClick={close}>Cancel</button>

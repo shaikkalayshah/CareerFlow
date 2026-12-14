@@ -119,6 +119,43 @@ def exercise(page):
     page.get_by_text("Interview rounds · 2", exact=True).wait_for()
     for width in (360, 768, 1366):
         layout(width)
+    click("Resumes")
+    click("Resume builder")
+    fill("collection", "Developer")
+    fill("label", "Graduate v1")
+    fill("name", "Mira Test")
+    fill("contact", "mira@example.test")
+    fill("skills", "Java, SQL")
+    click("Create PDF")
+    preview = page.get_by_role("img", name="Graduate v1 page 1")
+    preview.wait_for()
+    page.wait_for_function("document.querySelector('.pdf-view img')?.naturalWidth > 0")
+    with page.expect_download() as resume:
+        page.get_by_text("Download PDF", exact=True).click()
+    pdf = resume.value.path().read_bytes()
+    assert pdf.startswith(b"%PDF-")
+    click("Close")
+    click("Keyword check")
+    page.get_by_label("Required keywords").fill("Java, SQL, Cloud, React")
+    click("Check alignment")
+    page.get_by_text("50% alignment").wait_for()
+    click("Close")
+    click("Link application")
+    page.get_by_role("button", name="Cedar Kite · Graduate Engineer", exact=False).click()
+    page.get_by_text("Linked Graduate v1", exact=False).wait_for()
+    click("Add version")
+    fill("label", "Graduate v2")
+    page.locator('input[type=file]').set_input_files({
+        "name": "second.pdf", "mimeType": "application/pdf", "buffer": pdf
+    })
+    click("Save PDF")
+    page.get_by_role("img", name="Graduate v2 page 1").wait_for()
+    click("Close")
+    page.get_by_text("Version 2", exact=True).wait_for()
+    for width in (360, 768, 1366):
+        layout(width)
+    click("Delete Graduate v2")
+    page.get_by_text("Version deleted.", exact=True).wait_for()
     assert not errors, errors
 
 
