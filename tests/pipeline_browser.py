@@ -338,6 +338,18 @@ if __name__ == "__main__":
             if os.getenv("RELEASE_CHECKS") == "1":
                 from load.burst import measure
                 measure(tab)
+                tab.evaluate("navigator.serviceWorker.ready.then(() => true)")
+                tab.wait_for_function("!!navigator.serviceWorker.controller")
+                cached = tab.evaluate("""async () => {
+                    const store = await caches.open('careerflow-practice-v1')
+                    return (await store.keys()).map(r => new URL(r.url).pathname)
+                }""")
+                assert cached == ["/offline.html"], cached
+                tab.context.set_offline(True)
+                tab.reload(wait_until="domcontentloaded")
+                tab.get_by_text("Interview warm-up", exact=True).wait_for()
+                assert "Mira Test" not in tab.locator("body").inner_text()
+                print("RELEASE: public offline fallback and cache allowlist passed")
         finally:
             browser.close()
         if os.getenv("RELEASE_CHECKS") == "1":

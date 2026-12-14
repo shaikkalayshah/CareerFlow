@@ -6,7 +6,7 @@ import Profile from './Profile'
 import Privacy,{Alerts,Tour} from './Privacy'
 import Security,{CodeField,Providers} from './Security'
 
-import Pipeline from './Pipeline'
+const Pipeline=React.lazy(()=>import('./Pipeline'))
 async function api(route,method='GET',payload,revision,extra){
  const headers={...extra}
  const multipart=payload instanceof FormData
@@ -104,7 +104,7 @@ function Workspace(){
   })
  }
  return <main className={mode==='workspace'?'workspace':''}><header><b>CareerFlow</b>{me?.photo&&<img className="avatar" src={me.photo} alt="Your profile"/>}{me&&<button onClick={()=>run(async()=>{await api('/auth/logout','POST');location.reload()})}>Sign out</button>}</header>
- <p>Development workspace · Use test data only</p>
+ <p>Development workspace · Use test data only · <a href="/offline.html">Offline practice</a></p>
  {notice&&<p role="status">{notice}</p>}
  {error&&<p role="alert">{error}</p>}
  {mode==='login'&&<Providers providers={providers}/>}
@@ -129,12 +129,14 @@ function Workspace(){
  {!s.currentSession&&<button onClick={()=>run(async()=>{if(!confirm('Sign out this session?'))return;await api('/sessions/'+s.id,'DELETE');devices(await api('/sessions'))})}>Sign out this session</button>}</section>)}</>}
  {mode==='profile'&&<Profile me={me} save={saveProfile} back={()=>change('workspace')}/>}
  {mode==='privacy'&&<Privacy api={api} back={()=>change('workspace')}/>}
- {mode==='workspace'&&<Pipeline api={api} me={me} navigate={change} review={review} refresh={counter}>
+ {mode==='workspace'&&<React.Suspense fallback={<p role="status" className="loading-workspace">Loading workspace…</p>}><Pipeline api={api} me={me} navigate={change} review={review} refresh={counter}>
  <Alerts alerts={alerts} timezone={me.timezone} review={review} dismiss={id=>run(async()=>{await api('/me/alerts/'+id+'/read','POST');notify(await api('/me/alerts'))})}/>
  {tour&&<Tour finish={()=>showTour(false)}/>}
  <details><summary>Workspace guide and sample data</summary><p>Sample records are fictional. Removing them also deletes any edits you made to those examples.</p>
  <nav><button onClick={()=>showTour(true)}>Start tour</button><button onClick={()=>run(()=>samples(false))}>Add samples</button><button className="secondary" onClick={()=>run(()=>samples(true))}>Remove samples</button></nav></details>
- </Pipeline>}
+ </Pipeline></React.Suspense>}
  </main>
 }
 createRoot(document.getElementById('root')).render(<Workspace/>)
+
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>console.warn('Offline practice unavailable'))
