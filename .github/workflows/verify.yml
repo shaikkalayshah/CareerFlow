@@ -30,8 +30,9 @@ jobs:
       - run: cp -R web/dist server/src/main/resources/static
       - run: mvn -B verify
         working-directory: server
-      - name: Exercise the signed-in workspace in Chromium
+      - name: Browser, read latency and recovery checks
         env:
+          RELEASE_CHECKS: "1"
           JDBC_URL: jdbc:postgresql://127.0.0.1:5432/postgres
           JOBS_DEMO: "true"
           DB_USER: postgres
@@ -41,9 +42,31 @@ jobs:
           source "$RUNNER_TEMP/browser/bin/activate"
           pip install playwright==1.55.0
           python -m playwright install chromium --only-shell
+          python -m playwright install --with-deps firefox webkit
           export TEST_MAILBOX="$RUNNER_TEMP/test-home/.careerflow/mail"
           java -Duser.home="$RUNNER_TEMP/test-home" -jar server/target/careerflow-0.1.0.jar --spring.profiles.active=local --server.address=127.0.0.1 --server.servlet.session.cookie.secure=false &
           server_pid=$!
           trap 'kill "$server_pid" || true' EXIT
           curl -fsS --retry 20 --retry-delay 2 --retry-connrefused http://127.0.0.1:8080/health/live
           python tests/pipeline_browser.py
+
+          curl -fsS http://127.0.0.1:8080/health/ready
+          bash tests/restore.sh
+      - name: Publish fictional workspace screenshots
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: workspace-previews
+          path: ${{ runner.temp }}/workspace-previews/*.png
+          retention-days: 7
+          if-no-files-found: error
+      - name: Scan packaged Java dependencies and JavaScript locks
+        if: always()
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret
+          severity: CRITICAL
+          exit-code: '1'
+          skip-dirs: web/node_modules,demo/node_modules
+          timeout: 5m

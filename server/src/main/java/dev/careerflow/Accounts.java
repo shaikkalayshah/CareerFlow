@@ -24,6 +24,10 @@ class Accounts {
  record Signup(@NotBlank @Email @Size(max=254) String email,
    @NotBlank @Size(min=12,max=72) String password,@NotBlank @Size(max=80) String name){}
  @GetMapping("/health/live") Map<String,String> live(){return Map.of("status","UP");}
+ @GetMapping("/health/ready") Map<String,String> ready(){
+  db.queryForObject("select count(*) from operational_limits where id=1",Integer.class);
+  return Map.of("status","UP");
+ }
  @GetMapping("/api/v1/csrf") Map<String,String> csrf(CsrfToken token){
   return Map.of("headerName",token.getHeaderName(),"token",token.getToken());
  }

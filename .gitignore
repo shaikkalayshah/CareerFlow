@@ -32,3 +32,4 @@ target/
 server/local.xml
 server/src/main/resources/static/
 .attach_pid*
+__pycache__/

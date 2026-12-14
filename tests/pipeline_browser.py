@@ -7,7 +7,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 
-def exercise(page):
+def exercise(page, engine="chromium"):
     page.set_default_timeout(15000)
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -49,6 +49,12 @@ def exercise(page):
     page.get_by_text("Application activity").wait_for()
     for width in (360, 768, 1366):
         layout(width)
+    if os.getenv("CI"):
+        path = Path(os.environ["RUNNER_TEMP"]) / "workspace-previews"
+        path.mkdir(exist_ok=True)
+        for width in (390, 1366):
+            layout(width)
+            page.screenshot(path=path / f"{engine}-{width}.png", animations="disabled")
     click("Add application")
     fill("companyName", "Cedar Kite")
     fill("jobTitle", "Graduate Engineer")
@@ -61,6 +67,15 @@ def exercise(page):
     click("Save application")
     click("Board")
     page.get_by_text("Graduate Engineer").wait_for()
+    if engine != "chromium":
+        page.locator("article[draggable] select").first.select_option("Under Review")
+        page.get_by_text("Moved to Under Review.").wait_for()
+        click("Notifications")
+        page.get_by_text("Reminder preferences", exact=True).wait_for()
+        for width in (390, 768, 1366):
+            layout(width)
+        assert not errors, errors
+        return
     page.locator("article[draggable]").drag_to(page.locator(".lane").nth(2))
     page.get_by_text("Moved to Under Review.").wait_for()
     page.locator(".lane").nth(2).get_by_role("combobox").select_option("Interview")
@@ -320,5 +335,16 @@ if __name__ == "__main__":
         try:
             exercise(tab)
             print("Pipeline browser test passed")
+            if os.getenv("RELEASE_CHECKS") == "1":
+                from load.burst import measure
+                measure(tab)
         finally:
             browser.close()
+        if os.getenv("RELEASE_CHECKS") == "1":
+            for engine in ("firefox", "webkit"):
+                browser = getattr(playwright, engine).launch()
+                try:
+                    exercise(browser.new_page(), engine)
+                    print("RELEASE:", engine, "workspace smoke passed")
+                finally:
+                    browser.close()

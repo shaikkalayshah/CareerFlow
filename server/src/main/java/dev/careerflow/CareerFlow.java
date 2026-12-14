@@ -22,9 +22,12 @@ public class CareerFlow {
  }
  @Bean SecurityFilterChain security(HttpSecurity http, LoginSessions sessions,LoginThrottle throttle,SocialLogin social) throws Exception {
   social.configure(http);
+  http.headers(h->h
+   .contentSecurityPolicy(c->c.policyDirectives("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"))
+   .referrerPolicy(r->r.policy(org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER)));
   http.addFilterBefore(throttle.filter(),org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter.class);
   return http.addFilterBefore(sessions.guard(),org.springframework.security.web.access.intercept.AuthorizationFilter.class).authorizeHttpRequests(registry->registry
-    .requestMatchers("/","/index.html","/assets/**","/api/v1/csrf","/api/v1/auth/providers","/api/v1/sessions/challenge","/oauth2/authorization/*","/login/oauth2/code/*","/api/v1/auth/register","/api/v1/auth/verify","/api/v1/auth/resend","/api/v1/auth/forgot","/api/v1/auth/reset","/health/live","/error").permitAll()
+    .requestMatchers("/","/index.html","/assets/**","/api/v1/csrf","/api/v1/auth/providers","/api/v1/sessions/challenge","/oauth2/authorization/*","/login/oauth2/code/*","/api/v1/auth/register","/api/v1/auth/verify","/api/v1/auth/resend","/api/v1/auth/forgot","/api/v1/auth/reset","/health/live","/health/ready","/error").permitAll()
     .anyRequest().hasRole("USER"))
    .formLogin(login->login.loginProcessingUrl("/api/v1/auth/login").usernameParameter("email")
     .successHandler(sessions::login)
