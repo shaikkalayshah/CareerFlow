@@ -23,12 +23,14 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          cache: maven
+          cache-dependency-path: server/pom.xml
       - run: npm ci && node --test src/model.test.mjs && npm run build
         working-directory: demo
       - run: npm ci && npm test && npm run build
         working-directory: web
       - run: cp -R web/dist server/src/main/resources/static
-      - run: mvn -B verify
+      - run: mvn -B -C --settings ../ops/ci-maven.xml verify
         working-directory: server
       - name: Browser, read latency and recovery checks
         env:
