@@ -185,6 +185,40 @@ def exercise(page):
     page.get_by_text("Maple Current", exact=True).wait_for()
     for width in (360, 768, 1366):
         layout(width)
+    click("Preparation")
+    page.get_by_label("All roles").select_option("Java Developer")
+    page.get_by_label("All topics").select_option("Java")
+    page.get_by_text("3 prompts ·", exact=False).wait_for()
+    page.get_by_text("Why can changing a HashMap", exact=False).click()
+    page.get_by_label("Your answer").fill("A changed hash can lead to another bucket.")
+    page.get_by_text("Review guidance").click()
+    click("Ready")
+    click("Save answer")
+    page.get_by_text("Answer and self-review saved.").wait_for()
+    click("HR")
+    page.get_by_text("Tell me about yourself in one minute.").wait_for()
+    click("Aptitude")
+    click("Start quantitative reasoning")
+    for index, option in enumerate([2, 0, 3, 1, 2, 0]):
+        page.get_by_role("radio").nth(option).check()
+        click("Submit test" if index == 5 else "Next question")
+    page.get_by_text("5 of 6 correct").wait_for()
+    page.get_by_label("Only missed questions").check()
+    page.get_by_text("Correct answer · ₹720").wait_for()
+    click("Done")
+    page.reload()
+    click("Open practice")
+    page.get_by_text("Why can changing a HashMap", exact=False).click()
+    assert page.get_by_label("Your answer").input_value() == "A changed hash can lead to another bucket."
+    click("Cancel")
+    click("Results")
+    page.get_by_text("Quantitative reasoning", exact=True).click()
+    page.get_by_text("5 of 6 correct").wait_for()
+    click("Done")
+    click("Progress")
+    page.get_by_text("Aptitude score · 27.8%").wait_for()
+    for width in (360, 768, 1366):
+        layout(width)
     assert not errors, errors
 
 

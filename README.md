@@ -9,6 +9,8 @@ The hosted demo uses fictional records and resets on reload. This package contai
 
 ## Signed-in application tracker
 
+Use the [interview preparation guide](docs/preparation.md) for role tracks, private answer review, graded aptitude tests and progress.
+
 The [job discovery guide](docs/discovery.md) covers matching, saved jobs, reporting and daily alerts. Set JOBICY_ENABLED=true for the public Jobicy remote feed or JOBS_DEMO=true for offline fixtures. Leave both unset to disable refresh.
 
 The [resume guide](docs/resumes.md) covers private PDF uploads, the builder, version history, application linking and estimated keyword alignment.

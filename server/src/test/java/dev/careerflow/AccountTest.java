@@ -585,6 +585,7 @@ class AccountTest {
   http.perform(get(path).session(other)).andExpect(jsonPath("$.state").value("New")).andExpect(jsonPath("$.answer").doesNotExist());
   http.perform(delete(path).session(other).with(csrf())).andExpect(status().isNoContent());
   http.perform(get(path).session(s)).andExpect(jsonPath("$.answer").value("my example"));
+  http.perform(get(q).session(s).param("state","Practiced")).andExpect(jsonPath("$.total").value(1));
   http.perform(get("/api/v1/prep/summary").session(s)).andExpect(jsonPath("$.practiced").value(1)).andExpect(jsonPath("$.ready").value(1))
    .andExpect(jsonPath("$.score").value(0)).andExpect(jsonPath("$.total").value(38));
   http.perform(delete(path).session(s).with(csrf())).andExpect(status().isNoContent());

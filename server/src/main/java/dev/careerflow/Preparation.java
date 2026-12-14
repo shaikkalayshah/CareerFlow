@@ -66,7 +66,8 @@ class Preparation {
    from+=" and exists(select 1 from practice_tracks t where t.track=? and t.topic=q.topic)";args.add(f.role);
   }
   if(f.topic!=null&&!f.topic.isBlank()){from+=" and q.topic=?";args.add(f.topic);}
-  if(f.state!=null&&!f.state.isBlank()){from+=" and coalesce(r.state,'New')=?";args.add(f.state);}
+  if("Practiced".equals(f.state))from+=" and r.question_id is not null";
+  else if(f.state!=null&&!f.state.isBlank()){from+=" and coalesce(r.state,'New')=?";args.add(f.state);}
   if(f.q!=null&&!f.q.isBlank()){
    if(f.q.length()>160)throw bad();
    String term="%"+f.q.strip().toLowerCase(Locale.ROOT).replace("!","!!").replace("%","!%").replace("_","!_")+"%";
