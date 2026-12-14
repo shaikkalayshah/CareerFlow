@@ -33,7 +33,7 @@ def exercise(page):
     mailbox = Path(os.environ["TEST_MAILBOX"])
     message = next(f for f in mailbox.glob("*.txt") if email in f.read_text())
     fill("token", message.read_text().split("Code: ")[1].strip())
-    click("Verify email")
+    click("Verify code")
     fill("email", email)
     fill("password", password)
     click("Sign in")
