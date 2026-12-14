@@ -568,4 +568,54 @@ class AccountTest {
   }
   http.perform(put("/api/v1/jobs/jobicy-500/saved").session(session).with(csrf())).andExpect(status().is(507));
  }
+ @Test void privatePracticeAndRoleTracks()throws Exception{
+  var s=member("study@example.test");var other=member("study-other@example.test");
+  String q="/api/v1/prep/questions";
+  http.perform(get(q)).andExpect(status().isUnauthorized());
+  http.perform(get(q).session(s).param("role","Frontend Developer").param("category","Technical").param("limit","2"))
+   .andExpect(jsonPath("$.total").value(6)).andExpect(jsonPath("$.items.length()").value(2));
+  http.perform(get(q).session(s).param("topic","Java").param("q","HashMap")).andExpect(jsonPath("$.total").value(1));
+  http.perform(get(q).session(s).param("category","HR")).andExpect(jsonPath("$.total").value(8));
+  String path=q+"/1";
+  http.perform(put(path).session(s).with(csrf()).contentType("application/json").content("{\"answer\":\"   \",\"state\":\"Ready\"}")).andExpect(status().isBadRequest());
+  for(String state:java.util.List.of("Review","Ready")){
+   http.perform(put(path).session(s).with(csrf()).contentType("application/json").content("{\"answer\":\"my example\",\"state\":\""+state+"\"}"))
+    .andExpect(status().isNoContent());
+  }
+  http.perform(get(path).session(other)).andExpect(jsonPath("$.state").value("New")).andExpect(jsonPath("$.answer").doesNotExist());
+  http.perform(delete(path).session(other).with(csrf())).andExpect(status().isNoContent());
+  http.perform(get(path).session(s)).andExpect(jsonPath("$.answer").value("my example"));
+  http.perform(get("/api/v1/prep/summary").session(s)).andExpect(jsonPath("$.practiced").value(1)).andExpect(jsonPath("$.ready").value(1))
+   .andExpect(jsonPath("$.score").value(0)).andExpect(jsonPath("$.total").value(38));
+  http.perform(delete(path).session(s).with(csrf())).andExpect(status().isNoContent());
+  http.perform(get(q).session(s).param("state","Review")).andExpect(jsonPath("$.total").value(0));
+  http.perform(get(path).session(s)).andExpect(jsonPath("$.state").value("New"));
+ }
+ private org.springframework.test.web.servlet.ResultActions grade(MockHttpSession session,String key,String answers)throws Exception{
+  return http.perform(post("/api/v1/prep/tests/numbers/submit").session(session).with(csrf()).header("Idempotency-Key",key)
+   .contentType("application/json").content("{\"answers\":"+answers+"}"));
+ }
+ @Test void aptitudeResultsAndReplay()throws Exception{
+  var s=member("quiz@example.test");var other=member("other-quiz@example.test");
+  String base="/api/v1/prep/";
+  http.perform(get(base+"tests/numbers").session(s)).andExpect(jsonPath("$.length()").value(6))
+   .andExpect(jsonPath("$[0].solution").doesNotExist()).andExpect(jsonPath("$[0].explanation").doesNotExist());
+  String key=java.util.UUID.randomUUID().toString();
+  String answers="{\"1\":2,\"2\":0,\"3\":3,\"4\":1,\"5\":2,\"6\":1}";
+  String wrong=answers.replace("\"1\":2","\"1\":0");
+  grade(s,key,"{\"1\":2}").andExpect(status().isBadRequest());
+  grade(s,key,answers.replace(":3",":8")).andExpect(status().isBadRequest());
+  var response=grade(s,key,answers).andExpect(status().isOk()).andExpect(jsonPath("$.score").value(100.0))
+   .andExpect(jsonPath("$.items[0].solution").value(2)).andReturn();
+  String id=json.readTree(response.getResponse().getContentAsString()).get("id").asText();
+  grade(s,key,answers).andExpect(jsonPath("$.id").value(id));
+  grade(s,key,wrong).andExpect(status().isConflict());
+  grade(s,java.util.UUID.randomUUID().toString(),wrong).andExpect(jsonPath("$.earned").value(5));
+  http.perform(get(base+"results/"+id).session(other)).andExpect(status().isNotFound());
+  http.perform(get(base+"results").session(other)).andExpect(jsonPath("$.total").value(0));
+  http.perform(get(base+"results").session(s)).andExpect(jsonPath("$.total").value(2));
+  http.perform(get(base+"summary").session(s)).andExpect(jsonPath("$.earned").value(6))
+   .andExpect(jsonPath("$.possible").value(18)).andExpect(jsonPath("$.score").value(33.3));
+  org.junit.jupiter.api.Assertions.assertNull(Preparation.percentage(0,0));
+ }
 }

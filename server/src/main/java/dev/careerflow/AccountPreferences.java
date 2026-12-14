@@ -65,6 +65,9 @@ class AccountPreferences {
   data.put("savedJobs",db.queryForList("select s.job_id,s.saved_at,j.source,j.company,j.title,j.url from saved_jobs s join job_listings j on j.id=s.job_id where s.user_id=?",id));
   data.put("jobReports",db.queryForList("select job_id,category,state,reported_at from job_reports where user_id=?",id));
   data.put("jobPreferences",db.queryForList("select experience_level,alerts,threshold,dismissed_on from job_preferences where user_id=?",id));
+  data.put("practiceReviews",db.queryForList("select question_id,response,state,updated_at from practice_reviews where user_id=?",id));
+  data.put("testAttempts",db.queryForList("select id,test_id,earned,possible,submitted_at from test_attempts where user_id=?",id));
+  data.put("testAnswers",db.queryForList("select attempt_id,test_id,position_no,chosen from attempt_answers where user_id=?",id));
   data.put("history",db.queryForList("select application_id,revision,status,event,previous_status,changed_fields,changed_at from application_history where user_id=? order by changed_at",id));
   data.put("resumeFiles",db.queryForList("select id,label,collection_name,version_number,created_at,file_size,pages from resume_files where user_id=?",id));
   data.put("resumeVersions",db.queryForList("select label,created_at from resume_versions where user_id=?",id));
