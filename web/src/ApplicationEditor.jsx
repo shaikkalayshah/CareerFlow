@@ -53,7 +53,7 @@ export default function ApplicationEditor({record,me,api,close,save,remove}){
    <button onClick={()=>view('history')} aria-pressed={tab==='history'}><History/>Timeline</button></div>}
   {tab==='history'?<div className="timeline">
    {problem&&<p role="alert">{problem}</p>}
-   {events.map(e=><article key={e.revision}><strong>{e.event.replaceAll('_',' ').toLowerCase()} · {e.previous_status&&e.previous_status!==e.status?e.previous_status+' → ':''}{e.status}</strong>
+   {events.map(e=><article key={e.revision+e.event+e.changed_at}><strong>{e.event.replaceAll('_',' ').toLowerCase()} · {e.previous_status&&e.previous_status!==e.status?e.previous_status+' → ':''}{e.status}</strong>
     <div>{e.changed_fields?.split(', ').map(k=>labels[k]||k).join(', ')}</div>
     <small>{new Date(e.changed_at).toLocaleString(undefined,{timeZone:me.timezone})} · Revision {e.revision}</small></article>)}
    </div>:<form onSubmit={submit}>

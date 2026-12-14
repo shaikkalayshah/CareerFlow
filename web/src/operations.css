@@ -1,0 +1,23 @@
+.crumb .inbox-bell{margin-left:auto}
+.crumb .inbox-bell+button{margin-left:0}
+.inbox-bell strong{background:var(--soft);color:var(--brand);border-radius:12px;padding:1px 6px}
+.operations{overflow-wrap:anywhere}
+.operations section{padding:clamp(14px,2vw,24px);border-radius:16px;background:var(--paper);border:1px solid var(--stroke);min-width:0;margin:10px 0}
+.operations h2{margin:0 0 10px}
+.operations small{color:var(--muted)}
+.op-grid,.op-cards,.op-fields,.operations form{display:grid;gap:14px;min-width:0}
+.op-grid{grid-template-columns:1.2fr 1fr;align-items:start}
+.op-fields{grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr))}
+.op-cards{grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr));gap:10px;margin:16px 0}
+.op-cards section{margin:0}
+.op-cards strong{display:block;font-size:1.55rem;color:var(--brand)}
+.operations article{border-top:1px solid var(--stroke);padding:16px 0}
+.operations article.unread{border-inline-start:3px solid var(--brand);background:var(--soft);padding:14px;border-radius:8px;margin:8px 0}
+.operations article p{margin:4px 0 12px}
+.operations .opt,.operations .op-actions{display:flex;align-items:center;gap:8px}
+.operations .op-actions{flex-wrap:wrap;margin:10px 0}
+.operations .opt input{flex:none;width:18px;height:18px}
+.operations summary{cursor:pointer;color:var(--brand);font-weight:600;padding:10px 0}
+.operations textarea{width:100%;min-height:96px}
+.operations label{min-width:0}
+@media(max-width:950px){.op-grid{grid-template-columns:minmax(0,1fr);gap:0}}

@@ -29,7 +29,7 @@ export default function Privacy({api,back}){
    <div className="choices">{['export','delete'].map(a=><button key={a} disabled={busy} aria-pressed={a===action}
     onClick={()=>{choose(a);warn('');say('')}}>{a==='export'?'Download data':'Delete account'}</button>)}</div>
    <form onSubmit={submit} key={action}>
-    <p>{deleting?'Deletion is immediate and permanent. Your profile, applications, recycle bin, history, linked accounts and login records will be removed. Download any data you need first.':'Download your profile, applications, timeline, offers, ratings, comparison weights, practice answers, assistant history, test results, resume metadata and account activity as JSON. Download private PDFs separately from Resumes before deleting your account. Passwords and authentication secrets are excluded.'}</p>
+    <p>{deleting?'Deletion is immediate and permanent. Your profile, applications, recycle bin, history, linked accounts and login records will be removed. Download any data you need first.':'Download your profile, applications, timeline, offers, ratings, comparison weights, practice answers, assistant history, notifications and their settings, test results, resume metadata and account activity as JSON. Download private PDFs separately from Resumes before deleting your account. Passwords and authentication secrets are excluded.'}</p>
     <label>Current password<input type="password" name="password" autoComplete="current-password" required/></label>
     {needsCode&&<CodeField/>}
     {deleting&&<label>Type DELETE to confirm<input name="confirmation" autoComplete="off" pattern="DELETE" required/></label>}

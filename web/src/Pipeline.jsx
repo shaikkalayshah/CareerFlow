@@ -5,7 +5,8 @@ import Discovery,{DailyJobs} from "./Discovery"
 import Preparation,{PrepWidget} from "./Preparation"
 import Offers from "./Offers"
 import Analytics from "./Analytics"
-import {Sparkles,ChartColumn,Gift,GraduationCap,Compass,FileText,CalendarDays,LayoutDashboard,BriefcaseBusiness,Trash2,UserRound,ShieldCheck,Monitor,LockKeyhole,Plus,PanelLeft,Menu,RefreshCw} from 'lucide-react'
+import {Inbox} from "./Inbox"
+import {Bell,Sparkles,ChartColumn,Gift,GraduationCap,Compass,FileText,CalendarDays,LayoutDashboard,BriefcaseBusiness,Trash2,UserRound,ShieldCheck,Monitor,LockKeyhole,Plus,PanelLeft,Menu,RefreshCw} from 'lucide-react'
 import Resumes from './Resumes'
 import Overview from './Overview'
 import {Tracker} from './Tracker'
@@ -69,20 +70,27 @@ export default function Pipeline({me,api,navigate,review,refresh,children}){
   await api('/applications/'+row.id,'DELETE',undefined,row.revision)
   update('Application moved to the recycle bin.')
  }
- const title=links.find(([id])=>id===page)[1]
+ const [inbox,receive]=useState(null),[offset,pageInbox]=useState(0)
+ useEffect(()=>{
+  let current=true
+  api('/notifications?offset='+offset).then(result=>{if(current)receive(result)}).catch(e=>{if(current)warn(e.message)})
+  return ()=>{current=false}
+ },[tick,refresh,offset])
+ const title=page==='inbox'?'Notifications':links.find(([id])=>id===page)[1]
  const buttons=links.map(([id,name,Icon])=><button key={id} title={name} aria-label={name} aria-current={page===id?'page':undefined} onClick={()=>visit(id)}><Icon/><span>{name}</span></button>)
  return <div className={'shell'+(compact?' compact':'')+(menu?' expanded':'')}>
   <aside><button className="icon collapse" aria-label="Toggle sidebar" onClick={()=>fold(!compact)}><PanelLeft/></button>{buttons}</aside>
   <div className="content">
    <div className="crumb"><button className="icon mobile" aria-label="Menu" aria-expanded={menu} onClick={()=>toggle(!menu)}><Menu/></button>Workspace / {title}
-    <button className="icon" aria-label="Refresh" onClick={reload}><RefreshCw/></button></div>
+    <button className="icon inbox-bell" aria-label="Notifications" title="Notifications" onClick={()=>{set('inbox');toggle(false);pageInbox(0);reload()}}><Bell/>{inbox?.unread>0&&<strong>{inbox.unread}</strong>}</button>
+    <button className="icon" aria-label="Refresh"  onClick={reload}><RefreshCw/></button></div>
    <div className="spread heading"><h1>{page==='home'?'Welcome, '+me.name.split(' ')[0]:title}</h1>
     <button onClick={()=>edit({status:'Applied',priority:'Medium',currency:me.currency})}><Plus/>Add application</button></div>
    {error&&<p role="alert">{error}</p>}{note&&<p role="status">{note}</p>}
    <Reminders api={api} zone={me.timezone} refresh={tick+refresh} visit={interviews}/>
    {page==='home'&&<NextInterview total={data?.upcoming} api={api} zone={me.timezone} refresh={tick+refresh} visit={interviews}/>}
    {page==='home'&&score&&<section className="next-round spread"><h2>Estimated keyword alignment · {score.label}</h2><strong>{score.value}%</strong><button className="secondary" onClick={()=>visit('resumes')}>View resumes</button></section>}
-   {page==='assistant'?<Assistant api={api} refresh={tick+refresh}/>:page==='offers'?<Offers {...{api,me,reload}} refresh={tick+refresh}/>:
+   {page==='inbox'?inbox?<Inbox {...{api,me,inbox,offset,pageInbox,reload}} refresh={tick+refresh}/>:<p role="status">Loading notifications…</p>:page==='assistant'?<Assistant api={api} refresh={tick+refresh}/>:page==='offers'?<Offers {...{api,me,reload}} refresh={tick+refresh}/>:
     page==='analytics'?<Analytics api={api} refresh={tick+refresh} profile={()=>navigate('profile')}/>:
     page==='prep'?<Preparation {...{api,me,reload}} refresh={tick+refresh}/>:page==='discover'?<Discovery {...{api,me,initial,reload}} track={edit} refresh={tick+refresh}/>:page==='resumes'?<Resumes report={report} api={api} me={me} refresh={tick+refresh} reload={reload}/>:page==='interviews'?<Interviews api={api} zone={me.timezone} initial={initial} refresh={tick+refresh} reload={reload}/>:page==='home'?(data?<Overview analytics={()=>visit("analytics")} {...{data,go,me}} profile={()=>navigate('profile')} open={id=>act(async()=>edit(await api('/applications/'+id)))}/>:!error&&<p role="status">Loading dashboard…</p>):
     <Tracker key={page} api={api} start={start} bin={page==='bin'} refresh={tick+refresh} edit={edit}

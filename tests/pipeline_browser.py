@@ -299,6 +299,17 @@ def exercise(page):
     assert page.locator("audio").get_attribute("src").startswith("blob:")
     click("Clear history")
     page.get_by_text("No saved requests yet.").wait_for()
+    click("Notifications")
+    page.get_by_text("Reminder preferences", exact=True).wait_for()
+    assert page.get_by_role("button", name="Administration", exact=True).count() == 0
+    fill("follow", "6")
+    click("Save preferences")
+    page.get_by_text("Preferences saved.", exact=True).wait_for()
+    page.reload()
+    click("Notifications")
+    assert page.locator('[name="follow"]').input_value() == "6"
+    for width in (360, 768, 1366):
+        layout(width)
     assert not errors, errors
 
 
