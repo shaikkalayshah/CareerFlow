@@ -25,8 +25,8 @@ class Assistant {
   this.db=db;this.apps=apps;this.analytics=analytics;
   this.text=Math.min(20,text);this.voice=Math.min(3,voice);
  }
- record Request(@NotBlank String task,@NotNull @Size(max=5000) String prompt,boolean useProfile,
-  boolean useMetrics,boolean consent,UUID applicationId,UUID resumeId,UUID parentId,Integer position){}
+ record Request(@NotBlank String task,@NotNull @Size(max=5000) String prompt,Boolean useProfile,
+  Boolean useMetrics,Boolean consent,UUID applicationId,UUID resumeId,UUID parentId,Integer position){}
  private static final String SELECT="""
   select request_key as id,task,prompt,reply,context_label as "contextLabel",questions,
   parent_id as "parentId",position_no as "position",created_at as "createdAt",expires_at as "expiresAt"
@@ -63,8 +63,8 @@ class Assistant {
  Map<String,Object> submit(Principal p,@RequestHeader("Idempotency-Key") UUID key,@Valid @RequestBody Request req){
   var owner=apps.owner(p,true);
   UUID user=owner.id();
-  boolean context=req.useProfile||req.useMetrics||req.applicationId!=null||req.resumeId!=null;
-  if(context&&!req.consent)throw new ResponseStatusException(FORBIDDEN);
+  boolean context=Boolean.TRUE.equals(req.useProfile)||Boolean.TRUE.equals(req.useMetrics)||req.applicationId!=null||req.resumeId!=null;
+  if(context&&!Boolean.TRUE.equals(req.consent))throw new ResponseStatusException(FORBIDDEN);
   if(!CareerGuide.TASKS.contains(req.task))throw new ResponseStatusException(BAD_REQUEST);
   String digest=AccountAccess.digest(req.toString());
   if(db.queryForObject("select count(*) from assistant_usage where user_id=? and request_key=?",Integer.class,user,key)>0){
@@ -102,7 +102,7 @@ class Assistant {
  }
  private CareerGuide.Context context(Principal p,UUID user,Request req,List<String> labels){
   String role=null,company=null,skills=null,required=null,resume=null,metrics=null;
-  if(req.useProfile){
+  if(Boolean.TRUE.equals(req.useProfile)){
    var profile=db.queryForMap("select preferred_role,skills from profiles where user_id=?",user);
    role=(String)profile.get("preferred_role");skills=(String)profile.get("skills");labels.add("Profile");
   }
@@ -118,7 +118,7 @@ class Assistant {
    resume=Objects.toString(one("select extracted_text from resume_files where user_id=? and id=?",user,req.resumeId).get("extracted_text"),"");
    labels.add("Resume");
   }
-  if(req.useMetrics){
+  if(Boolean.TRUE.equals(req.useMetrics)){
    var stats=analytics.summary(p,null,null);
    int count=(int)stats.get("weekly"),goal=(int)stats.get("goal");
    metrics="This week you submitted "+count+" of "+goal+" planned applications. "+
