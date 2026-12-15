@@ -23,7 +23,7 @@ class HostedMail {
  private final String key,sender;
  private final int limit;
  private final GmailSender gmail;
- private final HttpClient client=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4))
+ private final HttpClient client=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10))
      .followRedirects(HttpClient.Redirect.NEVER).build();
 
  HostedMail(Environment env,JdbcTemplate db,ApplicationEventPublisher events,ObjectMapper json){
@@ -97,9 +97,14 @@ class HostedMail {
  boolean send(Delivery item){
   try{
    int status=post(body(item));
-   if(status==(usesGmail()?200:201))return true;
+   if(status==(usesGmail()?200:201)){
+    LOG.log(System.Logger.Level.INFO,"Account mail accepted by provider");
+    return true;
+   }
    LOG.log(System.Logger.Level.WARNING,"Account mail rejected, HTTP "+status);
   }catch(InterruptedException ex){Thread.currentThread().interrupt();}
+   catch(GmailSender.Failure ex){LOG.log(System.Logger.Level.WARNING,"Account mail: "+ex.getMessage());}
+   catch(IllegalArgumentException ex){LOG.log(System.Logger.Level.WARNING,"Account mail: invalid address or request format");}
    catch(IOException|RuntimeException ex){LOG.log(System.Logger.Level.WARNING,"Account mail delivery unavailable");}
   // A timeout can occur after acceptance. Only user-requested resends create fresh codes.
   return false;

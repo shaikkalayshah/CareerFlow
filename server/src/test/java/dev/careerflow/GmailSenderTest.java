@@ -60,4 +60,29 @@ class GmailSenderTest {
   assertEquals("Bearer test-only",calls.get(1).headers().firstValue("Authorization").orElseThrow());
   assertEquals(calls.get(0).uri(),calls.get(2).uri());
  }
+ @Test void authorizationErrorsAreSafeAndNeverSend()throws Exception{
+  for(String error:List.of("invalid_client","invalid_grant","private-value")){
+   var http=mock(HttpClient.class);
+   var grant=mock(HttpResponse.class);
+   when(grant.statusCode()).thenReturn(400);
+   when(grant.body()).thenReturn(json.writeValueAsString(Map.of("error",error,"error_description","private-value")));
+   doReturn(grant).when(http).send(any(HttpRequest.class),any());
+   var gmail=new GmailSender(config(),http,json);
+   var failure=assertThrows(GmailSender.Failure.class,()->gmail.post("{}"));
+   assertFalse(failure.getMessage().contains("private-value"));
+   assertTrue(failure.getMessage().contains(error.startsWith("invalid_")?error:"request rejected"));
+   verify(http,times(1)).send(any(HttpRequest.class),any());
+  }
+ }
+ @Test void ambiguousSendTimeoutIsNeverReplayed()throws Exception{
+  var http=mock(HttpClient.class);
+  var grant=mock(HttpResponse.class);
+  when(grant.statusCode()).thenReturn(200);
+  when(grant.body()).thenReturn("{\"access_token\":\"test-only\"}");
+  doReturn(grant).doThrow(new HttpTimeoutException("private-value")).when(http).send(any(HttpRequest.class),any());
+  var gmail=new GmailSender(config(),http,json);
+  var failure=assertThrows(GmailSender.Failure.class,()->gmail.post("{}"));
+  assertEquals("Gmail send timeout, delivery uncertain",failure.getMessage());
+  verify(http,times(2)).send(any(HttpRequest.class),any());
+ }
 }

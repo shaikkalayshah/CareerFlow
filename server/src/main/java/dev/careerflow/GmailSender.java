@@ -40,20 +40,53 @@ final class GmailSender {
   return json.writeValueAsString(Map.of("raw",Base64.getUrlEncoder().withoutPadding().encodeToString(mime.getBytes(UTF_8))));
  }
 
+ // Never propagate provider response text, credentials or request details into logs.
+ static final class Failure extends IOException {
+  private Failure(String reason){super(reason);}
+ }
+
+ private String accessToken(HttpRequest request)throws IOException,InterruptedException{
+  HttpResponse<String> response;
+  try{
+   response=http.send(request,HttpResponse.BodyHandlers.ofString());
+  }catch(HttpTimeoutException ex){throw new Failure("Gmail authorization timeout");}
+   catch(IOException ex){throw new Failure("Gmail authorization connection failed");}
+  int status=response.statusCode();
+  String token="";
+  String error="";
+  try{
+   var result=json.readTree(response.body());
+   if(status==200)token=result.path("access_token").asText("");
+   else error=result.path("error").asText("");
+  }catch(RuntimeException ignored){ /* No raw response in the failure. */ }
+  if(status!=200){
+   String reason=switch(error){
+    case "invalid_client" -> "invalid_client (check GMAIL_CLIENT_ID and GMAIL_CLIENT_SECRET)";
+    case "invalid_grant" -> "invalid_grant (renew GMAIL_REFRESH_TOKEN with the same mail client)";
+    case "unauthorized_client" -> "unauthorized_client";
+    case "invalid_scope" -> "invalid_scope";
+    default -> "request rejected";
+   };
+   throw new Failure("Gmail authorization HTTP "+status+" "+reason);
+  }
+  if(token.isBlank())throw new Failure("Gmail authorization missing access token");
+  return token;
+ }
+
  int post(String payload)throws IOException,InterruptedException{
   if(!ready())throw new IOException("Sender unavailable");
   String form="grant_type=refresh_token&client_id="+URLEncoder.encode(id,UTF_8)+
     "&client_secret="+URLEncoder.encode(secret,UTF_8)+"&refresh_token="+URLEncoder.encode(refresh,UTF_8);
   var request=HttpRequest.newBuilder(URI.create("https://oauth2.googleapis.com/token"))
-    .timeout(Duration.ofSeconds(8)).header("Content-Type","application/x-www-form-urlencoded")
+    .timeout(Duration.ofSeconds(20)).header("Content-Type","application/x-www-form-urlencoded")
     .POST(HttpRequest.BodyPublishers.ofString(form)).build();
-  var response=http.send(request,HttpResponse.BodyHandlers.ofString());
-  if(response.statusCode()!=200)throw new IOException("Sender authorization unavailable");
-  var token=json.readTree(response.body()).path("access_token").asText("");
-  if(token.isBlank())throw new IOException("Missing access token");
+  String token=accessToken(request);
   var send=HttpRequest.newBuilder(URI.create("https://gmail.googleapis.com/gmail/v1/users/me/messages/send"))
-    .timeout(Duration.ofSeconds(10)).header("Authorization","Bearer "+token).header("Content-Type","application/json")
+    .timeout(Duration.ofSeconds(20)).header("Authorization","Bearer "+token).header("Content-Type","application/json")
     .POST(HttpRequest.BodyPublishers.ofString(payload)).build();
-  return http.send(send,HttpResponse.BodyHandlers.discarding()).statusCode();
+  try{
+   return http.send(send,HttpResponse.BodyHandlers.discarding()).statusCode();
+  }catch(HttpTimeoutException ex){throw new Failure("Gmail send timeout, delivery uncertain");}
+   catch(IOException ex){throw new Failure("Gmail send connection failed, delivery uncertain");}
  }
 }
