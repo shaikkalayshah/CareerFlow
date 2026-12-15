@@ -8,11 +8,14 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Local development mailbox only. Never expose this directory over HTTP. */
+/** Account codes can use Brevo. Reminder previews always stay local. */
 @Component
 class AccountMail {
  private final Environment env;
- AccountMail(Environment env){this.env=env;}
+ private final BrevoMail brevo;
+ AccountMail(Environment env,BrevoMail brevo){this.env=env;this.brevo=brevo;}
+ boolean external(){return brevo.enabled();}
+ void requireDelivery(){if(!external())requireConfigured();}
  boolean configured(){
   return env.matchesProfiles("local & !production & !prod") &&
      "127.0.0.1".equals(env.getProperty("server.address"));
@@ -22,6 +25,7 @@ class AccountMail {
    throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
  }
  void deliver(String email,String purpose,String token){
+  if(external()){brevo.enqueue(email,purpose,token);return;}
   requireConfigured();
   var folder=Path.of(env.getRequiredProperty("user.home"),".careerflow","mail");
   try{

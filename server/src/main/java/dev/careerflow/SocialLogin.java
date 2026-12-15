@@ -1,6 +1,7 @@
 package dev.careerflow;
 
 import java.io.IOException;
+import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import java.net.URI;
 import java.util.*;
 import jakarta.servlet.http.*;
@@ -24,7 +25,9 @@ class SocialLogin {
  private final LoginSessions sessions;
  private final JdbcTemplate db;
 
- SocialLogin(Environment env,LoginSessions sessions,JdbcTemplate db){
+ private final GoogleAccounts google;
+ SocialLogin(Environment env,LoginSessions sessions,JdbcTemplate db,GoogleAccounts google){
+  this.google=google;
   this.db=db;this.sessions=sessions;
   for(String provider:List.of("google","github","linkedin")){
    String prefix=provider.toUpperCase(Locale.ROOT);
@@ -37,7 +40,7 @@ class SocialLogin {
       !("https".equals(origin.getScheme()) || ("http".equals(origin.getScheme()) && "127.0.0.1".equals(origin.getHost()))))
     throw new IllegalArgumentException("Use a fixed HTTPS origin or HTTP loopback without a trailing slash");
    ClientRegistration.Builder builder=switch(provider){
-    case "google" -> CommonOAuth2Provider.GOOGLE.getBuilder(provider).scope("openid","profile");
+    case "google" -> CommonOAuth2Provider.GOOGLE.getBuilder(provider).scope("openid","profile","email");
     case "github" -> CommonOAuth2Provider.GITHUB.getBuilder(provider).scope("read:user");
     default -> ClientRegistration.withRegistrationId(provider)
       .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
@@ -100,8 +103,14 @@ class SocialLogin {
    select u.email from users u join oauth_accounts a on u.id=a.user_id
    where a.provider=? and a.subject=? and u.account_state='ACTIVE'
    """,String.class,provider,subject);
-  if(emails.size()!=1){fail(req,res);return;}
-  boolean challenge=sessions.start(req,res,emails.getFirst());
+  String email=emails.isEmpty()?null:emails.getFirst();
+  if(email==null && provider.equals("google") && oauth.getPrincipal() instanceof OidcUser oidc &&
+     subject.equals(oidc.getIdToken().getSubject())){
+   try{email=google.create(oidc.getIdToken());}
+   catch(DuplicateKeyException conflict){fail(req,res);return;}
+  }
+  if(email==null){fail(req,res);return;}
+  boolean challenge=sessions.start(req,res,email);
   res.sendRedirect(challenge?"/#challenge":"/");
  }
 

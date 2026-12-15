@@ -35,7 +35,7 @@ class AccountAccess {
  }
 
  @GetMapping("/register")
- Map<String,Boolean> registrationOptions(){return Map.of("localMailbox",mail.configured());}
+ Map<String,Boolean> registrationOptions(){return mail.external()?Map.of("localMailbox",false,"email",true):Map.of("localMailbox",mail.configured());}
 
  @PostMapping("/resend") @Transactional @ResponseStatus(HttpStatus.ACCEPTED)
  void resend(@RequestBody @Valid Address address){issue(address.email(),"VERIFY");}
@@ -43,9 +43,9 @@ class AccountAccess {
  @PostMapping("/forgot") @Transactional @ResponseStatus(HttpStatus.ACCEPTED)
  void forgot(@RequestBody @Valid Address address){issue(address.email(),"RESET");}
 
- void requireConfigured(){mail.requireConfigured();}
+ void requireConfigured(){mail.requireDelivery();}
  void issue(String input,String purpose){
-  mail.requireConfigured();
+  mail.requireDelivery();
   String email=input.trim().toLowerCase(Locale.ROOT);
   var users=db.queryForList("select id from users where email=? and account_state=? for update",
        UUID.class,email,purpose.equals("RESET")?"ACTIVE":"PENDING");

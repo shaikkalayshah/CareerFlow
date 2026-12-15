@@ -34,14 +34,9 @@ async function api(route,method='GET',payload,revision,extra){
 function Field({name,label,value,type='text',required=true,...props}){
  return <label>{label}<input name={name} defaultValue={value??''} type={type} required={required} {...props}/></label>
 }
-function MailActions({change}){
- const [status,setStatus]=useState('loading')
- useEffect(()=>{
-  api('/auth/register').then(options=>setStatus(options?.localMailbox===true?'local':'closed'))
-   .catch(()=>setStatus('error'))
- },[])
+function MailActions({change,status}){
  if(status==='loading')return <p role="status">Checking registration availability…</p>
- if(status==='local')return <>
+ if(status==='local'||status==='email')return <>
   <button type="button" onClick={()=>change('register')}>Register</button>
   <button type="button" onClick={()=>change('forgot')}>Forgot password?</button>
   <button type="button" onClick={()=>change('verify')}>Verify email</button>
@@ -56,6 +51,9 @@ function MailActions({change}){
 export function Workspace(){
  const [alerts,notify]=useState([]),[tour,showTour]=useState(false)
  const [providers,setProviders]=useState([])
+ const [delivery,setDelivery]=useState('loading')
+ const remote=delivery==='email'
+ const [busy,setBusy]=useState(false)
  const [sessions,devices]=useState([]),[notice,message]=useState('')
  const change=(next,text='')=>{set(next);warn('');message(text)}
  const [me,user]=useState(null),[mode,set]=useState('loading'),[error,warn]=useState(''),[counter,bump]=useState(0)
@@ -93,24 +91,33 @@ export function Workspace(){
   else set('profile')
  }
  useEffect(()=>{
+  api('/auth/register').then(options=>setDelivery(options?.email===true?'email':options?.localMailbox===true?'local':'closed'))
+   .catch(()=>setDelivery('error'))
   api('/auth/providers').then(setProviders).catch(()=>setProviders([]))
   const hash=location.hash
   if(hash)window.history.replaceState(null,'',location.pathname)
   if(hash==='#challenge'){change('challenge');return}
   if(hash==='#deleted')message('Your CareerFlow account has been deleted.')
   if(hash==='#linked')message('Provider connected. Sign in to continue.')
-  if(hash==='#provider-error')warn('Provider sign-in failed. Sign in with your password to check your linked accounts.')
+  if(hash==='#provider-error')warn('Provider sign-in failed. If you already registered, sign in with your password and connect Google in Security. For other email providers, register by email first.')
   resume().catch(()=>set('login'))
  },[])
  function submit(event){
   event.preventDefault()
+  if(busy)return
+  setBusy(true)
   const data=Object.fromEntries(new FormData(event.currentTarget))
+  if(data.email)data.email=data.email.trim().toLowerCase()
   run(async()=>{
    if(['register','forgot','resend','verify','reset'].includes(mode)){
     if(data.token)data.token=data.token.trim()
-    await api('/auth/'+mode,'POST',data)
+    try{await api('/auth/'+mode,'POST',data)}
+    catch(e){
+     if(mode==='register' && e.status===409)throw Error('This address is already registered. Sign in, reset your password or select Verify email to request a fresh code.')
+     throw e
+    }
     if(mode==='verify'||mode==='reset')change('login',mode==='verify'?'Email verified. Sign in to continue.':'Password updated. Sign in again on each device.')
-    else change(mode==='forgot'?'reset':'verify','If eligible, your code is in the local test mailbox. Wait one minute between requests.')
+    else change(mode==='forgot'?'reset':'verify',remote?'If eligible, check your inbox and spam folder. Wait one minute before requesting another code.':'If eligible, your code is in the local test mailbox. Wait one minute between requests.')
     return
    }
    if(mode==='login'){
@@ -120,26 +127,26 @@ export function Workspace(){
     await resume();return
    }
    if(mode==='challenge'){await api('/sessions/challenge','POST',data);await resume();return}
-  })
+  }).finally(()=>setBusy(false))
  }
  return <main className={mode==='workspace'?'workspace':''}><header><b>CareerFlow</b>{me?.photo&&<img className="avatar" src={me.photo} alt="Your profile"/>}{me&&<button onClick={()=>run(async()=>{await api('/auth/logout','POST');location.reload()})}>Sign out</button>}</header>
- <p>Test workspace · Use fictional data only · <a href="/offline.html">Offline practice</a></p>
+ <p>Staging · Use test data only · <a href="/offline.html">Offline practice</a></p>
  {notice&&<p role="status">{notice}</p>}
  {error&&<p role="alert">{error}</p>}
- {mode==='login'&&<Providers providers={providers}/>}
- {mode==='challenge'&&<form key="challenge" onSubmit={submit}><h1>Verify sign-in</h1><p>Enter a fresh code within five minutes. If you just enabled two-factor authentication, wait for the next code.</p><CodeField/><button>Verify</button><button type="button" onClick={()=>change('login')}>Return to sign in</button></form>}
+ {(mode==='login'||mode==='register')&&<Providers providers={providers} signup={remote}/>}
+ {mode==='challenge'&&<form key="challenge" onSubmit={submit}><h1>Verify sign-in</h1><p>Enter a fresh code within five minutes. If you just enabled two-factor authentication, wait for the next code.</p><CodeField/><button disabled={busy}>Verify</button><button type="button" onClick={()=>change('login')}>Return to sign in</button></form>}
  {mode==='security'&&<Security api={api} providers={providers} back={()=>change('workspace')}/>}
  {mode==='loading'&&<p>Loading…</p>}
  {['login','register','verify','resend','forgot','reset'].includes(mode)&&<form key={mode} onSubmit={submit}>
  <h1>{{login:'Sign in',register:'Create an account',verify:'Verify your email',resend:'Request a verification code',forgot:'Forgot your password?',reset:'Choose a new password'}[mode]}</h1>
  {mode==='register'&&<Field name="name" label="Name" autoComplete="name"/>}
- {['register','resend','forgot'].includes(mode)&&<p>Development only. The server writes codes to its local test mailbox. No email will be sent.</p>}
+ {['register','resend','forgot'].includes(mode)&&(remote?<p>By submitting, you request a one-time code by email. Brevo processes your email address and code to deliver it.</p>:<p>Development only. The server writes codes to its local test mailbox. No email will be sent.</p>)}
  {['login','register','resend','forgot'].includes(mode)&&<Field name="email" type="email" label="Email" autoComplete="email"/>}
- {['reset','verify'].includes(mode)&&<><p>Paste the code from the latest test message. It expires in {mode==='reset'?'15 minutes':'24 hours'}.</p><Field name="token" label="One-time code" autoComplete="one-time-code" spellCheck="false"/></>}
+ {['reset','verify'].includes(mode)&&<><p>Paste the code from {remote?'your latest CareerFlow email':'the latest test message'}. It expires in {mode==='reset'?'15 minutes':'24 hours'}.</p><Field name="token" label="One-time code" autoCapitalize="none" autoComplete="one-time-code" spellCheck="false"/></>}
  {['login','register','reset'].includes(mode)&&<Field name="password" type="password" label={mode==='login'?'Password':'Password (12–72 characters, up to 72 bytes)'} autoComplete={mode==='login'?'current-password':'new-password'} minLength={12} maxLength={72}/>}
  {mode==='login'&&<label className="check"><input type="checkbox" name="remember" value="true"/>Remember me on this device for up to 7 days</label>}
- <button>{{login:'Sign in',register:'Create account',verify:'Verify code',resend:'Request code',forgot:'Request reset code',reset:'Reset password'}[mode]}</button>
- <nav>{mode==='login'?<MailActions change={change}/>:<button type="button" onClick={()=>change('login')}>Back to sign in</button>}
+ <button disabled={busy} aria-busy={busy}>{busy?'Please wait…':{login:'Sign in',register:'Create account',verify:'Verify code',resend:'Request code',forgot:'Request reset code',reset:'Reset password'}[mode]}</button>
+ <nav>{mode==='login'?<MailActions change={change} status={delivery}/>:<button type="button" onClick={()=>change('login')}>Back to sign in</button>}
  {mode==='verify'&&<button type="button" onClick={()=>change('resend')}>Resend code</button>}
  {mode==='reset'&&<button type="button" onClick={()=>change('forgot')}>Request another code</button>}
  {mode==='forgot'&&<button type="button" onClick={()=>change('reset')}>I have a code</button>}</nav></form>}

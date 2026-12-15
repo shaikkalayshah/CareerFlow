@@ -187,7 +187,7 @@ class AccountTest {
 
  @Test void disabledWhenUnconfigured(){
   var env=new org.springframework.mock.env.MockEnvironment();
-  org.junit.jupiter.api.Assertions.assertTrue(new SocialLogin(env,null,db).providers().isEmpty());
+  org.junit.jupiter.api.Assertions.assertTrue(new SocialLogin(env,null,db,null).providers().isEmpty());
   org.junit.jupiter.api.Assertions.assertFalse(new FactorService(db,"").configured());
  }
  @Test void loginThrottleResponse() throws Exception {

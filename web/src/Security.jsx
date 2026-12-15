@@ -2,9 +2,17 @@ import React,{useState,useEffect} from 'react'
 
 const names={google:'Google',github:'GitHub',linkedin:'LinkedIn'}
 
-export function Providers({providers}){
+export function Providers({providers,signup=false}){
  if(!providers.length)return null
- return <section><h2>Sign in with a linked account</h2><p>Connect a provider in Security after your first password sign-in.</p><nav>{providers.map(p=><a key={p} href={'/oauth2/authorization/'+p}>{names[p]}</a>)}</nav></section>
+ const google=signup&&providers.includes('google')
+ const linked=providers.filter(p=>!google||p!=='google')
+ return <section className="provider-options">
+  {google&&<>
+   <a className="google-login" href="/oauth2/authorization/google">Continue with Google</a>
+   <small>New Gmail and Google Workspace users can create an account here. Already registered by email? Sign in first, then link Google in Security.</small>
+  </>}
+  {!!linked.length&&<nav aria-label="Linked accounts">{linked.map(p=><a key={p} href={'/oauth2/authorization/'+p}>Sign in with linked {names[p]}</a>)}</nav>}
+ </section>
 }
 
 export function CodeField(){
