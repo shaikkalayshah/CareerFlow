@@ -26,6 +26,14 @@ class SessionHttpTest {
   return HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/v1/"+path));
  }
 
+ @Test void noPublicRegistrationWithoutMail() throws Exception {
+  try(var client=HttpClient.newHttpClient()){
+   var result=client.send(request("auth/register").GET().build(),HttpResponse.BodyHandlers.ofString());
+   assertEquals(200,result.statusCode());
+   assertEquals("{\"localMailbox\":false}",result.body());
+  }
+ }
+
  @Test void rememberAndRevokeOverHttp() throws Exception {
   UUID id=UUID.randomUUID();
   db.update("insert into users(id,email,password_hash,account_state,verified_at) values(?,?,?,'ACTIVE',current_timestamp)",

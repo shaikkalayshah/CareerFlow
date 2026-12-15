@@ -13,9 +13,12 @@ import org.springframework.web.server.ResponseStatusException;
 class AccountMail {
  private final Environment env;
  AccountMail(Environment env){this.env=env;}
+ boolean configured(){
+  return env.matchesProfiles("local & !production & !prod") &&
+     "127.0.0.1".equals(env.getProperty("server.address"));
+ }
  void requireConfigured(){
-  if(!env.matchesProfiles("local & !production & !prod") ||
-     !"127.0.0.1".equals(env.getProperty("server.address")))
+  if(!configured())
    throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
  }
  void deliver(String email,String purpose,String token){

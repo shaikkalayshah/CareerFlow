@@ -34,6 +34,9 @@ class AccountAccess {
   }catch(NoSuchAlgorithmException e){throw new IllegalStateException(e);}
  }
 
+ @GetMapping("/register")
+ Map<String,Boolean> registrationOptions(){return Map.of("localMailbox",mail.configured());}
+
  @PostMapping("/resend") @Transactional @ResponseStatus(HttpStatus.ACCEPTED)
  void resend(@RequestBody @Valid Address address){issue(address.email(),"VERIFY");}
 

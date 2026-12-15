@@ -34,7 +34,26 @@ async function api(route,method='GET',payload,revision,extra){
 function Field({name,label,value,type='text',required=true,...props}){
  return <label>{label}<input name={name} defaultValue={value??''} type={type} required={required} {...props}/></label>
 }
-function Workspace(){
+function MailActions({change}){
+ const [status,setStatus]=useState('loading')
+ useEffect(()=>{
+  api('/auth/register').then(options=>setStatus(options?.localMailbox===true?'local':'closed'))
+   .catch(()=>setStatus('error'))
+ },[])
+ if(status==='loading')return <p role="status">Checking registration availability…</p>
+ if(status==='local')return <>
+  <button type="button" onClick={()=>change('register')}>Register</button>
+  <button type="button" onClick={()=>change('forgot')}>Forgot password?</button>
+  <button type="button" onClick={()=>change('verify')}>Verify email</button>
+ </>
+ return <div>
+  <p role="status">{status==='closed'
+   ?'Only existing test accounts can sign in. Registration and password resets are disabled because this workspace cannot send email.'
+   :'Could not check registration availability. Reload the page to try again.'}</p>
+  <a href="https://careerflow-pilot-in.coiledcondor4.chatgpt.site/" referrerPolicy="no-referrer">Try the demo with fictional data</a>
+ </div>
+}
+export function Workspace(){
  const [alerts,notify]=useState([]),[tour,showTour]=useState(false)
  const [providers,setProviders]=useState([])
  const [sessions,devices]=useState([]),[notice,message]=useState('')
@@ -104,7 +123,7 @@ function Workspace(){
   })
  }
  return <main className={mode==='workspace'?'workspace':''}><header><b>CareerFlow</b>{me?.photo&&<img className="avatar" src={me.photo} alt="Your profile"/>}{me&&<button onClick={()=>run(async()=>{await api('/auth/logout','POST');location.reload()})}>Sign out</button>}</header>
- <p>Development workspace · Use test data only · <a href="/offline.html">Offline practice</a></p>
+ <p>Test workspace · Use fictional data only · <a href="/offline.html">Offline practice</a></p>
  {notice&&<p role="status">{notice}</p>}
  {error&&<p role="alert">{error}</p>}
  {mode==='login'&&<Providers providers={providers}/>}
@@ -120,7 +139,7 @@ function Workspace(){
  {['login','register','reset'].includes(mode)&&<Field name="password" type="password" label={mode==='login'?'Password':'Password (12–72 characters, up to 72 bytes)'} autoComplete={mode==='login'?'current-password':'new-password'} minLength={12} maxLength={72}/>}
  {mode==='login'&&<label className="check"><input type="checkbox" name="remember" value="true"/>Remember me on this device for up to 7 days</label>}
  <button>{{login:'Sign in',register:'Create account',verify:'Verify code',resend:'Request code',forgot:'Request reset code',reset:'Reset password'}[mode]}</button>
- <nav>{mode==='login'?<><button type="button" onClick={()=>change('register')}>Register</button><button type="button" onClick={()=>change('forgot')}>Forgot password?</button><button type="button" onClick={()=>change('verify')}>Verify email</button></>:<button type="button" onClick={()=>change('login')}>Back to sign in</button>}
+ <nav>{mode==='login'?<MailActions change={change}/>:<button type="button" onClick={()=>change('login')}>Back to sign in</button>}
  {mode==='verify'&&<button type="button" onClick={()=>change('resend')}>Resend code</button>}
  {mode==='reset'&&<button type="button" onClick={()=>change('forgot')}>Request another code</button>}
  {mode==='forgot'&&<button type="button" onClick={()=>change('reset')}>I have a code</button>}</nav></form>}
@@ -137,6 +156,7 @@ function Workspace(){
  </Pipeline></React.Suspense>}
  </main>
 }
-createRoot(document.getElementById('root')).render(<Workspace/>)
+const root=document.getElementById('root')
+if(root)createRoot(root).render(<Workspace/>)
 
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>console.warn('Offline practice unavailable'))
