@@ -122,3 +122,9 @@ GET /api/v1/assistant returns the local processing mode, remaining daily request
 GET /notifications returns preferences, unread count, notices, mailbox availability and admin eligibility. GET /notifications?offset=20 reads another page. PUT /notifications/preferences accepts enabled, daily, weekly, email, hour, early, late and follow. POST /notifications/{id}/read marks one owner-scoped item read. Interview alerts keep the existing reminders contract.
 
 GET /admin/{section}?offset=0 returns overview or 20 rows from users, jobs, reports, questions, aptitude, announcements or logs. POST /admin/{action} accepts a target id for moderation or a typed creation payload for announce, question, test or limits. Require CSRF and an active, MFA-confirmed administrator for changes. Invalid input returns 400, denied access 403 and stale targets 409. Acceptance checks cover unauthorized access, session revocation, quota enforcement, deduplication, ownership, timezone and signed-in browser navigation.
+
+## Implemented account flows
+
+GET /api/v1/auth/register returns localMailbox and, when enabled, email=true. GET /api/v1/auth/providers lists configured client names. GET /oauth2/authorization/google starts OIDC with PKCE. The callback is /login/oauth2/code/google. Authenticated users reach /api/v1/me and their own /api/v1/dashboard after onboarding.
+
+POST /api/v1/auth/register accepts name, email and password (201). POST /api/v1/auth/resend and /forgot accept email (202). POST /api/v1/auth/verify uses token and /reset uses token and password (204). Use JSON except for form-encoded login (204, or 202 for a second factor). Obtain the CSRF header and token from /api/v1/csrf. New accounts await verification. Codes are single-use. Delivery requires local mail or explicitly enabled Brevo. See [provider setup](../docs/hosted-accounts.md).

@@ -30,13 +30,13 @@ Create separate provider apps for development and production. Set `APP_ORIGIN` t
 
 | Provider | Server-only configuration | Callback path | Requested scope |
 |---|---|---|---|
-| Google | GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET | /login/oauth2/code/google | openid profile |
+| Google | GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET | /login/oauth2/code/google | openid profile email |
 | GitHub | GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET | /login/oauth2/code/github | read:user |
 | LinkedIn | LINKEDIN_CLIENT_ID and LINKEDIN_CLIENT_SECRET | /login/oauth2/code/linkedin | openid profile |
 
 Restart the service. Only configured providers are shown. The development client uses explicit linking. Open **Security**, enter the account password and choose Connect. Complete provider consent within five minutes. Successful linking returns you to sign-in. Choose the linked provider and complete two-factor verification if enabled. To remove a link, choose Disconnect and confirm your password.
 
-Spring Security handles the authorization code exchange, state and PKCE. OIDC clients use Google and LinkedIn subject identifiers. GitHub uses the numeric user ID. Matching emails never create or merge accounts. Access tokens are discarded after authentication. No external messaging or job permissions are requested.
+Spring Security handles the authorization code exchange, state and PKCE. OIDC clients use Google and LinkedIn subject identifiers. GitHub uses the numeric user ID. With [hosted account delivery](hosted-accounts.md) enabled, a new verified Gmail or Workspace identity can create a personal account. A matching email never merges accounts. Access tokens are discarded after authentication. No external messaging or job permissions are requested.
 
 Provider references include [Google OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect), [GitHub users](https://docs.github.com/en/rest/users/users), [LinkedIn OpenID Connect](https://learn.microsoft.com/en-us/linkedin/consumer/integrations/self-serve/sign-in-with-linkedin-v2) and [RFC 6238](https://www.rfc-editor.org/rfc/rfc6238).
 
