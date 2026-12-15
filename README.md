@@ -31,6 +31,8 @@ The `demo/` directory contains the standalone React dashboard. From that directo
 
 ## Run locally
 
+For the packaged React, Spring Boot and PostgreSQL stack, follow the [Docker setup and staging guide](docs/deployment.md). The manual development alternative is below.
+
 Prerequisites are Java 21 JDK, Maven 3.9+, Node 22.12+ with npm and a disposable PostgreSQL database. Use a dedicated local role that owns only this database. Configure JDBC_URL, DB_USER and DB_PASSWORD in your IDE or process environment. Example JDBC URL is jdbc:postgresql://localhost:5432/careerflow. Do not commit credentials.
 
 From the project root on Windows PowerShell run

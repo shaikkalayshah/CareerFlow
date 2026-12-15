@@ -1,0 +1,30 @@
+# Manual staging blueprint. All paths are relative to the repository root.
+services:
+  - type: web
+    name: careerflow-staging
+    runtime: docker
+    plan: free
+    branch: main
+    autoDeployTrigger: "off"
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health/ready
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: staging
+      - key: JDBC_URL
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: CAREERFLOW_MFA_KEY
+        sync: false
+      - key: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
+        value: "4"
+      - key: SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE
+        value: "0"
+      - key: JOBS_DEMO
+        value: "false"
+      - key: JOBICY_ENABLED
+        value: "false"
