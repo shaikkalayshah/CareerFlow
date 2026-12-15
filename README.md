@@ -81,7 +81,7 @@ Run `mvn package` after copying the frontend to build the executable jar.
 
 [Release checks and restore procedure](docs/release.md) · [Verification runs](https://github.com/shaikkalayshah/CareerFlow/actions/workflows/verify.yml)
 
-The public demo uses fictional browser data. For the signed-in service see [hosted account setup and tests](docs/hosted-accounts.md). Brevo account codes and Google onboarding require explicit server configuration. Private AI processing and outbound reminders remain disabled. The verification workflow checks the account and demo builds, Java API, browser workflows, encrypted backup recovery and dependency findings. Inspect the individual run before claiming a result. The release guide lists outstanding checks.
+The public demo uses fictional browser data. For the signed-in service see [hosted account setup and tests](docs/hosted-accounts.md). Brevo or Gmail account codes and Google onboarding require explicit server configuration. Private AI processing and outbound reminders remain disabled. The verification workflow checks the account and demo builds, Java API, browser workflows, encrypted backup recovery and dependency findings. Inspect the individual run before claiming a result. The release guide lists outstanding checks.
 
 ## Approved pilot architecture
 

@@ -11,8 +11,8 @@ import org.springframework.transaction.annotation.Transactional;
 class GoogleAccounts {
  private final JdbcTemplate db;
  private final BCryptPasswordEncoder encoder;
- private final BrevoMail mail;
- GoogleAccounts(JdbcTemplate db,BCryptPasswordEncoder encoder,BrevoMail mail){
+ private final HostedMail mail;
+ GoogleAccounts(JdbcTemplate db,BCryptPasswordEncoder encoder,HostedMail mail){
   this.db=db;this.encoder=encoder;this.mail=mail;
  }
 

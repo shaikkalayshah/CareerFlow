@@ -32,7 +32,7 @@ class HostedAccessTest {
  @Autowired MockMvc http;
  @Autowired ObjectMapper json;
  @Autowired SocialLogin social;
- @MockitoSpyBean BrevoMail mail;
+ @MockitoSpyBean HostedMail mail;
  private void submit(String path,Map<String,String> data,int status)throws Exception{
   http.perform(post("/api/v1/auth/"+path).with(csrf()).contentType("application/json")
     .content(json.writeValueAsString(data))).andExpect(status().is(status));

@@ -15,26 +15,32 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
 @Component
-class BrevoMail {
- private static final System.Logger LOG=System.getLogger(BrevoMail.class.getName());
+class HostedMail {
+ private static final System.Logger LOG=System.getLogger(HostedMail.class.getName());
  private final JdbcTemplate db;
  private final ApplicationEventPublisher events;
  private final ObjectMapper json;
  private final String key,sender;
  private final int limit;
+ private final GmailSender gmail;
  private final HttpClient client=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4))
      .followRedirects(HttpClient.Redirect.NEVER).build();
 
- BrevoMail(Environment env,JdbcTemplate db,ApplicationEventPublisher events,ObjectMapper json){
+ HostedMail(Environment env,JdbcTemplate db,ApplicationEventPublisher events,ObjectMapper json){
   this.db=db;this.events=events;this.json=json;
   key=env.getProperty("BREVO_API_KEY","").strip();
   sender=env.getProperty("BREVO_SENDER_EMAIL","").strip();
+  String provider=env.getProperty("ACCOUNT_EMAIL_PROVIDER","brevo");
+  gmail="gmail".equals(provider)?new GmailSender(env,client,json):null;
+  boolean configured=gmail!=null?gmail.ready():"brevo".equals(provider) &&
+      !key.isBlank() && sender.matches("[^\\s@<>]+@[^\\s@<>]+\\.[^\\s@<>]+");
   limit=env.matchesProfiles("(staging | production | prod) & !local") &&
       "true".equals(env.getProperty("ACCOUNT_EMAIL_ENABLED")) &&
-      !key.isBlank() && sender.matches("[^\\s@<>]+@[^\\s@<>]+\\.[^\\s@<>]+")
+      configured
       ?Math.min(250,env.getProperty("ACCOUNT_EMAIL_DAILY_LIMIT",Integer.class,200)):0;
  }
 
+ boolean usesGmail(){return gmail!=null;}
  boolean enabled(){return limit>0;}
 
  // Published in the registration/reset transaction. Never persist or log a plaintext code.
@@ -75,11 +81,13 @@ class BrevoMail {
   String action=reset?"Reset your CareerFlow password":"Verify your CareerFlow email";
   String content=action+"\n\nPaste this code in CareerFlow within "+(reset?"15 minutes":"24 hours")+
       ":\n\n"+item.token+"\n\nKeep this code private. If you did not request it, ignore this email.";
+  if(usesGmail())return gmail.message(item.email,action,content);
   return json.writeValueAsString(Map.of("sender",Map.of("name","CareerFlow","email",sender),
     "to",List.of(Map.of("email",item.email)),"subject",action,"textContent",content));
  }
 
  int post(String payload)throws IOException,InterruptedException{
+  if(usesGmail())return gmail.post(payload);
   var request=HttpRequest.newBuilder(URI.create("https://api.brevo.com/v3/smtp/email"))
     .timeout(Duration.ofSeconds(10)).header("api-key",key).header("Content-Type","application/json")
     .POST(HttpRequest.BodyPublishers.ofString(payload)).build();
@@ -89,7 +97,7 @@ class BrevoMail {
  boolean send(Delivery item){
   try{
    int status=post(body(item));
-   if(status==201)return true;
+   if(status==(usesGmail()?200:201))return true;
    LOG.log(System.Logger.Level.WARNING,"Account mail rejected, HTTP "+status);
   }catch(InterruptedException ex){Thread.currentThread().interrupt();}
    catch(IOException|RuntimeException ex){LOG.log(System.Logger.Level.WARNING,"Account mail delivery unavailable");}

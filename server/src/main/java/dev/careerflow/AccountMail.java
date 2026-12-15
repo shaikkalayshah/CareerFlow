@@ -8,13 +8,14 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Account codes can use Brevo. Reminder previews always stay local. */
+/** Account codes can use Brevo or Gmail. Reminder previews always stay local. */
 @Component
 class AccountMail {
  private final Environment env;
- private final BrevoMail brevo;
- AccountMail(Environment env,BrevoMail brevo){this.env=env;this.brevo=brevo;}
- boolean external(){return brevo.enabled();}
+ private final HostedMail hosted;
+ AccountMail(Environment env,HostedMail hosted){this.env=env;this.hosted=hosted;}
+ boolean gmail(){return hosted.usesGmail();}
+ boolean external(){return hosted.enabled();}
  void requireDelivery(){if(!external())requireConfigured();}
  boolean configured(){
   return env.matchesProfiles("local & !production & !prod") &&
@@ -25,7 +26,7 @@ class AccountMail {
    throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
  }
  void deliver(String email,String purpose,String token){
-  if(external()){brevo.enqueue(email,purpose,token);return;}
+  if(external()){hosted.enqueue(email,purpose,token);return;}
   requireConfigured();
   var folder=Path.of(env.getRequiredProperty("user.home"),".careerflow","mail");
   try{

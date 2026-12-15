@@ -52,6 +52,7 @@ export function Workspace(){
  const [alerts,notify]=useState([]),[tour,showTour]=useState(false)
  const [providers,setProviders]=useState([])
  const [delivery,setDelivery]=useState('loading')
+ const [provider,setProvider]=useState('Brevo')
  const remote=delivery==='email'
  const [busy,setBusy]=useState(false)
  const [sessions,devices]=useState([]),[notice,message]=useState('')
@@ -91,7 +92,7 @@ export function Workspace(){
   else set('profile')
  }
  useEffect(()=>{
-  api('/auth/register').then(options=>setDelivery(options?.email===true?'email':options?.localMailbox===true?'local':'closed'))
+  api('/auth/register').then(options=>{setProvider(options?.gmail?'Google (Gmail)':'Brevo');setDelivery(options?.email===true?'email':options?.localMailbox===true?'local':'closed')})
    .catch(()=>setDelivery('error'))
   api('/auth/providers').then(setProviders).catch(()=>setProviders([]))
   const hash=location.hash
@@ -140,7 +141,7 @@ export function Workspace(){
  {['login','register','verify','resend','forgot','reset'].includes(mode)&&<form key={mode} onSubmit={submit}>
  <h1>{{login:'Sign in',register:'Create an account',verify:'Verify your email',resend:'Request a verification code',forgot:'Forgot your password?',reset:'Choose a new password'}[mode]}</h1>
  {mode==='register'&&<Field name="name" label="Name" autoComplete="name"/>}
- {['register','resend','forgot'].includes(mode)&&(remote?<p>By submitting, you request a one-time code by email. Brevo processes your email address and code to deliver it.</p>:<p>Development only. The server writes codes to its local test mailbox. No email will be sent.</p>)}
+ {['register','resend','forgot'].includes(mode)&&(remote?<p>By submitting, you request a one-time code by email. {provider} processes your email address and code to deliver it.</p>:<p>Development only. The server writes codes to its local test mailbox. No email will be sent.</p>)}
  {['login','register','resend','forgot'].includes(mode)&&<Field name="email" type="email" label="Email" autoComplete="email"/>}
  {['reset','verify'].includes(mode)&&<><p>Paste the code from {remote?'your latest CareerFlow email':'the latest test message'}. It expires in {mode==='reset'?'15 minutes':'24 hours'}.</p><Field name="token" label="One-time code" autoCapitalize="none" autoComplete="one-time-code" spellCheck="false"/></>}
  {['login','register','reset'].includes(mode)&&<Field name="password" type="password" label={mode==='login'?'Password':'Password (12–72 characters, up to 72 bytes)'} autoComplete={mode==='login'?'current-password':'new-password'} minLength={12} maxLength={72}/>}

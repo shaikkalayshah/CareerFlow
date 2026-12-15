@@ -35,7 +35,7 @@ class AccountAccess {
  }
 
  @GetMapping("/register")
- Map<String,Boolean> registrationOptions(){return mail.external()?Map.of("localMailbox",false,"email",true):Map.of("localMailbox",mail.configured());}
+ Map<String,Boolean> registrationOptions(){return mail.external()?Map.of("localMailbox",false,"email",true,"gmail",mail.gmail()):Map.of("localMailbox",mail.configured());}
 
  @PostMapping("/resend") @Transactional @ResponseStatus(HttpStatus.ACCEPTED)
  void resend(@RequestBody @Valid Address address){issue(address.email(),"VERIFY");}
